@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ski-paths"
+version = "0.0.1"
+description = "Style-aware optimal path overlay for ordinary ski point-of-view video."
+readme = "README.md"
+# Learning plan step 0.1: use a Python version that PyTorch currently supports.
+requires-python = ">=3.11"
+dependencies = [
+    "numpy",
+    "opencv-python",
+    "pyyaml",
+    "tqdm",
+    "matplotlib",
+    "scenedetect",
+    # Install torch and torchvision first, using the selector on pytorch.org
+    # so that you get the build matching your graphics card.
+    "torch",
+    "torchvision",
+    "transformers",
+    "ultralytics",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "jupyter"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

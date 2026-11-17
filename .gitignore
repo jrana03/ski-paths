@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Large or generated files: keep the folders, ignore the contents
+data/raw/**/*
+data/labels/**/*
+data/trajectories/**/*
+models/*
+outputs/*
+!**/.gitkeep
+
+# Experiment tracking
+runs/
+wandb/

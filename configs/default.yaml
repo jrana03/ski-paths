@@ -1,0 +1,61 @@
+# Every number here is a starting guess. Tuning them is part of the project.
+
+video:
+  processing_width: 1280      # Frames are resized to this width
+  processing_fps: 15          # Lower is faster, higher is smoother
+
+shots:
+  detector_threshold: 27.0    # Sensitivity of editing-cut detection
+  min_shot_seconds: 2.0       # Ignore shots too short to plan on
+
+models:
+  segmentation: "TODO: choose in step 1.4"
+  depth: "TODO: choose in step 1.5"
+  detector: "TODO: choose in step 4.1"
+  predictor_checkpoint: "models/predictor.pt"
+
+geometry:
+  ransac_iterations: 200
+  ransac_inlier_meters: 0.15
+  typical_camera_height_m: 1.5  # Helmet or chest mount above the snow
+  typical_skier_height_m: 1.6   # Allows for an athletic crouch
+
+tracking:
+  min_track_seconds: 1.0
+
+prediction:
+  sample_hz: 5
+  observed_seconds: 2.0
+  future_seconds: 3.0
+
+planning:
+  replan_hz: 5
+  grid_length_m: 60.0         # Distance ahead of the skier
+  grid_width_m: 30.0
+  cell_size_m: 0.5
+  heading_bins: 16
+  unseen_cell_cost: 5.0       # Terrain we cannot see is not free terrain
+
+physics:
+  mass_kg: 75.0
+  snow_friction: 0.05
+  drag_area_m2: 0.5           # Drag coefficient times frontal area
+  air_density: 1.1
+  max_lateral_accel_ms2: 8.0
+
+confidence:
+  fade_start: 0.6             # Overlay fully visible above this
+  hide_below: 0.3             # Overlay hidden below this
+
+rendering:
+  path_smoothing_seconds: 0.5
+  show_debug: false
+
+# Everything below is off by default. The pipeline must work with no boosts.
+boosts:
+  use_imu_telemetry: false
+  use_gps_speed: false
+  use_elevation_map: false
+  use_vggt_camera_motion: false
+  known_lens_calibration: null
+  known_mount_height_m: null
