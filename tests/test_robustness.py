@@ -13,6 +13,11 @@ def test_no_boosts_are_required():
     pytest.skip("Write in step 6.1")
 
 
+def test_no_style_gives_terrain_view():
+    """Pseudocode: run with no style; output shows difficulty layers, not a path."""
+    pytest.skip("Write in step 6.1")
+
+
 def test_bad_geometry_hides_overlay():
     """Pseudocode: very low confidence must produce zero overlay opacity."""
     pytest.skip("Write in step 6.1")

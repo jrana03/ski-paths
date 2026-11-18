@@ -18,6 +18,9 @@ def move_cost(grid, state, next_state, style_weights: dict, config: dict) -> flo
         cost += unseen_cell_cost if the cell was not observed
         cost += rhythm_cost(...)
         return cost
+
+    Optional idea after step 3.7: the beginner style could add a cost from
+    the terrain view's difficulty levels, so both views agree.
     """
     raise NotImplementedError("Step 3.3")
 

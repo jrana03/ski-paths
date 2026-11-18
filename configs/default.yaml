@@ -43,6 +43,20 @@ physics:
   air_density: 1.1
   max_lateral_accel_ms2: 8.0
 
+# Default view, used when no style is selected: the visible ground colored by
+# how difficult it is for a beginner. Learning step 3.7.
+terrain_view:
+  slope_smoothing_m: 2.0        # Area averaged when calculating each cell's slope
+  beginner_slope_bands_deg:     # Upper slope limit for each layer
+    green: 10.0                 # Comfortable
+    yellow: 15.0                # Manageable with care
+    orange: 20.0                # Challenging
+                                # Steeper than orange = red (avoid)
+  rough_snow_m: 0.15            # Bumps taller than this raise a cell one level
+  obstacle_buffer_m: 3.0        # Cells this close to obstacles are red
+  layer_opacity: 0.45
+  show_legend: true
+
 confidence:
   fade_start: 0.6             # Overlay fully visible above this
   hide_below: 0.3             # Overlay hidden below this

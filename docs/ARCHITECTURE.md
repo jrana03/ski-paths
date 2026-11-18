@@ -2,8 +2,15 @@
 
 ## What the system does
 
-**Input:** one ordinary ski POV video and a chosen style.
-**Output:** the same video with a path, turn arrows, highlighted skiers and their predicted movement.
+**Input:** one ordinary ski POV video and, optionally, a skiing style.
+**Output:** the same video with one of two views:
+
+| View | When | Shows | Other skiers |
+|---|---|---|---|
+| Terrain view | Default, no style selected | Ground colored green, yellow, orange or red by beginner difficulty | Ignored |
+| Optimal path view | A style is selected | Path, turn arrows, highlighted skiers and their predicted movement | Highlighted and avoided |
+
+Both views share ingest, perception, geometry and the terrain grid. They split only at the end.
 
 ## Design rules
 
@@ -29,23 +36,28 @@
                           |
             GEOMETRY: ground, scale, camera pose
                           |
-          +---------------+-------------------+
-          |                                   |
-   TERRAIN GRID                       detect other skiers
-   snow, obstacles, unseen                    |
-          |                           TRACK identities
-          |                                   |
-          |                       convert to ground meters
-          |                                   |
-          |                       PREDICT next 1-3 seconds
-          |                                   |
-          +---------------+-------------------+
+         TERRAIN GRID: snow, obstacles, unseen
                           |
-          PLAN: A* search + style weights + physics
-                          |
-              CONFIDENCE: how much to show
-                          |
-              RENDER: path, arrows, skiers
+            style selected?
+          |                         |
+          no (default)              yes
+          |                         |
+   TERRAIN VIEW              OPTIMAL PATH VIEW
+   local slope and           detect other skiers
+   roughness per cell               |
+          |                  TRACK identities
+   rate beginner                    |
+   difficulty per cell       convert to ground meters
+          |                         |
+          |                  PREDICT next 1-3 seconds
+          |                         |
+          |                  PLAN: A* + style weights + physics
+          |                         |
+          +------------+------------+
+                       |
+          CONFIDENCE: how much to show
+                       |
+     RENDER: colored layers, or path, arrows and skiers
 ```
 
 ## Stages
@@ -57,6 +69,7 @@
 | Geometry | `geometry/` | `GeometryFrame` | Math on perception outputs |
 | Tracking | `tracking/` | `Track`, `GroundTrajectory` | BoT-SORT plus geometry |
 | Prediction | `prediction/` | `MotionPrediction` | Baseline and your trained transformer |
+| Terrain view | `terrain/` | `TerrainDifficulty` | Rules on local slope, roughness and obstacles |
 | Planning | `planning/` | `TerrainGrid`, `PlannedPath` | A*, cost weights, physics |
 | Confidence | `confidence.py` | `ConfidenceReport` | Rules combining warning signs |
 | Rendering | `rendering/` | Finished frames | Projection and drawing |
@@ -99,11 +112,23 @@ ground point --ground_to_camera + camera_to_pixel-> image pixel
 - **Scale:** monocular depth is not reliably in true meters. It is corrected using typical camera height and later typical skier height. Speeds and distances remain approximate.
 - **Horizon:** the plan is local, looking only as far ahead as the camera sees. It is rebuilt several times per second.
 
+## Terrain view rules
+
+Each visible grid cell gets a beginner difficulty level:
+
+1. **No color** if the camera did not see it clearly. Unknown ground is never shown as green.
+2. **Red** if it is an obstacle or within `obstacle_buffer_m` of one.
+3. Otherwise **green, yellow, orange or red** by local slope, using `beginner_slope_bands_deg`.
+4. **One level harder** if the snow is rough, such as moguls.
+
+This uses rules rather than a trained model, so every color can be explained. The cost is that per-cell slope from monocular depth is noisy: it is smoothed over an area and over time, and colors change toward harder levels immediately but toward easier ones only after a few frames.
+
 ## Running at different rates
 
 | Work | Rate | Reason |
 |---|---|---|
 | Perception, geometry, tracking | `processing_fps` | Motion must be followed closely |
+| Terrain view | `processing_fps` | Colors must stay attached to the snow |
 | Prediction and planning | `replan_hz` | Paths do not need to change every frame |
 | Rendering | Output frame rate | Results are interpolated between planning updates |
 
@@ -132,6 +157,7 @@ Boosts are off in `configs/default.yaml`. A boost that is enabled but unavailabl
 - Prediction: ADE and FDE against constant velocity, plus uncertainty coverage.
 - Perception: mAP and IDF1 on labeled clips.
 - Paths: clearance, physical feasibility and differences between styles.
+- Terrain view: colors match trail ratings broadly (green runs mostly green), and stay steady between frames.
 - Robustness: stress clips finish with every boost off.
 
 Final results use clips from cameras and resorts not used during development.

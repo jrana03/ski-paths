@@ -43,6 +43,28 @@ def downhill_from_gravity(normal, gravity):
     raise NotImplementedError("Step 2.2")
 
 
+def fit_local_slopes(points_ground, grid, config: dict) -> tuple:
+    """Return slope and roughness for each grid cell, for the terrain view.
+
+    A single plane gives one slope for the whole view, so the terrain view
+    needs local measurements.
+
+    Pseudocode:
+        for each grid cell:
+            collect snow points within slope_smoothing_m of the cell center
+            if there are too few points: mark slope unknown
+            otherwise:
+                fit a small plane to those points
+                slope = angle between that plane's normal and up
+                roughness = spread of the points around that plane
+        return slope and roughness arrays
+
+    Monocular depth is noisy close up and far away, so expect to tune the
+    smoothing area. Step 3.7.
+    """
+    raise NotImplementedError("Step 3.7")
+
+
 def smooth_ground(planes: list) -> list:
     """Reduce jitter in fitted planes over time.
 

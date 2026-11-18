@@ -1,6 +1,18 @@
 # Ski Paths
 
-Give it an ordinary ski point-of-view (POV) video, choose a skiing style, and it draws a heads-up-display path on the snow. Other skiers are highlighted, their movement is predicted, and the path avoids them.
+Give it an ordinary ski point-of-view (POV) video and it overlays one of two views.
+
+**Terrain view (default, when no style is selected):** the visible ground is colored in layers by how difficult it is for a beginner skier. Other skiers are ignored.
+
+| Color | Meaning for a beginner |
+|---|---|
+| Green | Comfortable: gentle and smooth |
+| Yellow | Manageable with care |
+| Orange | Challenging |
+| Red | Avoid: too steep, too rough, or close to obstacles |
+| No color | The camera can't see it well enough to judge |
+
+**Optimal path view (when a style is selected):** a heads-up-display path is drawn on the snow. Other skiers are highlighted, their movement is predicted, and the path avoids them.
 
 | Style | Path character |
 |---|---|
@@ -36,6 +48,7 @@ src/ski_paths/
   geometry/     Camera, ground and coordinate math
   tracking/     Following other skiers
   prediction/   Custom-trained movement model
+  terrain/      Beginner difficulty rating for the terrain view
   planning/     Physics, costs and path search
   rendering/    Debug views and final overlay
   evaluation/   Metrics

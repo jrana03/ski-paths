@@ -32,9 +32,21 @@ class SceneClass(IntEnum):
 
 
 class SkiStyle(str, Enum):
+    """Optimal path styles. No style selected means the default terrain view."""
+
     MAX_SPEED = "max_speed"
     CARVING = "carving"
     BEGINNER = "beginner"
+
+
+class DifficultyLevel(IntEnum):
+    """Beginner difficulty layers for the default terrain view."""
+
+    UNSEEN = 0  # Not visible to the camera: drawn without color
+    GREEN = 1  # Comfortable
+    YELLOW = 2  # Manageable with care
+    ORANGE = 3  # Challenging
+    RED = 4  # Avoid: too steep, too rough, or close to obstacles
 
 
 # ----- Ingest -----------------------------------------------------------------
@@ -181,8 +193,19 @@ class TerrainGrid:
     static_obstacle: "np.ndarray"  # rows x cols boolean
     observed: "np.ndarray"  # rows x cols boolean: did the camera see this cell?
     clearance_m: "np.ndarray"  # rows x cols distance to nearest static obstacle
-    slope_radians: float
+    slope_radians: float  # Overall slope from the ground plane
     downhill_xy: "np.ndarray"  # Ground-frame unit 2-vector
+    # Filled in step 3.7 for the terrain view; None until then
+    cell_slope_radians: Optional["np.ndarray"] = None  # rows x cols
+    cell_roughness_m: Optional["np.ndarray"] = None  # rows x cols
+
+
+@dataclass
+class TerrainDifficulty:
+    """Beginner difficulty for each cell of a TerrainGrid."""
+
+    levels: "np.ndarray"  # rows x cols integers from DifficultyLevel
+    reasons: dict[str, "np.ndarray"] = field(default_factory=dict)  # For debugging
 
 
 @dataclass
@@ -204,11 +227,17 @@ class ConfidenceReport:
 
 @dataclass
 class OverlayFrame:
-    """Everything the renderer needs to draw one frame."""
+    """Everything the renderer needs to draw one frame.
+
+    Terrain view (no style): difficulty is set, and path, tracks and predictions are empty.
+    Optimal path view: path is set, and difficulty is None.
+    """
 
     frame: Frame
     geometry: Optional[GeometryFrame]
     path: Optional[PlannedPath]
+    grid: Optional[TerrainGrid] = None
+    difficulty: Optional[TerrainDifficulty] = None
     active_tracks: list[Track] = field(default_factory=list)
     predictions: list[MotionPrediction] = field(default_factory=list)
     confidence: Optional[ConfidenceReport] = None

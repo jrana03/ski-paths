@@ -43,10 +43,15 @@ def compose_overlay(overlay_frame, config: dict):
     Pseudocode:
         opacity = overlay_opacity(confidence)
         if opacity is 0: return the original frame
-        draw path, arrows, skiers and predictions at that opacity
-        show the style name and a low-confidence notice when relevant
+        if overlay_frame.difficulty is set (terrain view):
+            draw_difficulty_layers(...) and the legend at that opacity
+            label the view "Beginner terrain"
+        otherwise (optimal path view):
+            draw path, arrows, skiers and predictions at that opacity
+            show the style name
+        show a low-confidence notice when relevant
     """
-    raise NotImplementedError("Step 3.6")
+    raise NotImplementedError("Steps 3.6 and 3.7")
 
 
 def stabilize_path_in_time(paths: list, config: dict) -> list:

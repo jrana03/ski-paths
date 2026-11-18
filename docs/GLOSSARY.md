@@ -4,6 +4,9 @@
 - **Fall line:** the direct downhill direction at a given point.
 - **Carving:** turning on the ski's edge so that it follows an arc with little skidding.
 - **Turn radius:** the size of the arc a skier follows.
+- **Moguls:** bumps formed on a slope as many skiers turn in the same places.
+- **Slope angle:** how steep the ground is, in degrees from flat.
+- **Roughness:** how bumpy the snow is: the spread of the surface around a smooth fitted plane.
 
 ## Sensors and data
 - **POV (point of view):** footage filmed from the skier's perspective.

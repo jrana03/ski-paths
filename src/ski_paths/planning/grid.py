@@ -14,5 +14,8 @@ def build_local_grid(scene_mask, geometry, config: dict):
         otherwise leave it unobserved
         calculate each cell's distance to the nearest obstacle
         copy slope and downhill from geometry
+
+    Per-cell slope and roughness are added afterward for the terrain view
+    (geometry/ground.py, fit_local_slopes).
     """
     raise NotImplementedError("Step 3.1")

@@ -153,7 +153,12 @@ Build this on synthetic grids first, because it needs no video and is much faste
 - [ ] **3.6 Draw the HUD** (`planning/planner.py`, `rendering/hud.py`, `pipeline.py`)
   - **Learn:** perspective rendering; occlusion masks; hysteresis against flip-flopping.
   - **Build:** `Planner`, `draw_path`, `draw_turn_arrows`, `compose_overlay`, `stabilize_path_in_time`.
-  - **Done when:** **Checkpoint:** a clip renders all three styles, with a steady path sitting on the snow. Save this video: it's your first shareable result.
+  - **Done when:** a clip renders all three styles, with a steady path sitting on the snow.
+
+- [ ] **3.7 Default terrain view** (`geometry/ground.py`, `terrain/difficulty.py`, `rendering/terrain.py`, `rendering/hud.py`, `pipeline.py`, `scripts/run_pipeline.py`, `tests/test_terrain.py`)
+  - **Learn:** local plane fitting; slope from a surface normal; roughness as spread around a plane; rule-based classification; why caution should change faster than reassurance.
+  - **Build:** `fit_local_slopes`, `rate_beginner_difficulty`, `smooth_difficulty_in_time`, `draw_difficulty_layers`, `draw_difficulty_legend`, `terrain_view`, and making `--style` optional. Write the terrain tests first: they use synthetic grids. Only steps 2.5 and 3.1 are needed, so you can do this step right after 3.1 if you prefer.
+  - **Done when:** **Checkpoint:** running with no style colors the snow in steady layers that sit on the ground, gentle runs look mostly green, and steep or tree-lined areas look red. Running with a style still gives the path view. Save both videos: they're your first shareable results.
 
 ---
 
@@ -229,7 +234,7 @@ Build this on synthetic grids first, because it needs no video and is much faste
 - [ ] **6.1 Robustness** (`confidence.py`, `pipeline.py`, `tests/test_robustness.py`)
   - **Learn:** graceful degradation; error boundaries.
   - **Build:** the final confidence score, per-shot failure handling and robustness tests.
-  - **Done when:** every stress clip finishes with all boosts off.
+  - **Done when:** every stress clip finishes with all boosts off, in both the terrain view and a style.
 
 - [ ] **6.2 Optional boosts** (`ingest/telemetry.py`)
   - **Learn:** GoPro GPMF metadata; aligning sensor data with video.
@@ -242,11 +247,11 @@ Build this on synthetic grids first, because it needs no video and is much faste
   - **Done when:** a results table exists, including failures.
 
 - [ ] **6.4 Portfolio** (`scripts/make_demo.py`, `README.md`)
-  - **Build:** a short side-by-side demo of all three styles, a results section, limitations, the safety note and a clear architecture summary. Check model licenses and footage permissions before publishing.
+  - **Build:** a short side-by-side demo of the terrain view and all three styles, a results section, limitations, the safety note and a clear architecture summary. Check model licenses and footage permissions before publishing.
   - **Done when:** someone unfamiliar with the project can understand it from the first 10 seconds of the video and the top of the `README`.
 
 ---
 
 ## Stretch goals
 
-Only after Milestone 6: real-time speed, learned style preferences from real runs, terrain-type awareness such as moguls, or a return of the terrain difficulty mode.
+Only after Milestone 6: real-time speed, learned style preferences from real runs, a trained difficulty model to replace the terrain view's rules, or difficulty levels for skill levels beyond beginner.
