@@ -2,21 +2,31 @@
 
 from __future__ import annotations
 
+from ..schemas import DepthMap
+
 
 class DepthEstimator:
     def __init__(self, config: dict):
-        """Pseudocode: load Depth Anything V2 (metric, outdoor) onto the GPU."""
-        raise NotImplementedError("Step 1.5")
+        """Load Depth Anything V2 (metric, outdoor) onto the GPU if available."""
+        import torch
+        from transformers import AutoImageProcessor, AutoModelForDepthEstimation
 
-    def predict(self, frame):
+        name = config["models"]["depth"]
+        self.device = "cuda" if torch.cuda.is_available() else "cpu"
+        self.processor = AutoImageProcessor.from_pretrained(name)
+        self.model = AutoModelForDepthEstimation.from_pretrained(name).to(self.device).eval()
+
+    def predict(self, frame) -> DepthMap:
         """Return a DepthMap for a Frame.
-
-        Pseudocode:
-            prepare the image
-            run the model without tracking gradients
-            resize the output back to the frame's size
-            return DepthMap with scale_corrected=False
 
         Treat the meters as approximate until step 2.3 corrects the scale.
         """
-        raise NotImplementedError("Step 1.5")
+        import torch
+        import torch.nn.functional as F
+
+        height, width = frame.image.shape[:2]
+        inputs = self.processor(images=frame.image, return_tensors="pt").to(self.device)
+        with torch.no_grad():
+            predicted = self.model(**inputs).predicted_depth  # 1 x h x w
+        resized = F.interpolate(predicted[:, None], size=(height, width), mode="bilinear", align_corners=False)
+        return DepthMap(depth_m=resized[0, 0].float().cpu().numpy(), scale_corrected=False)

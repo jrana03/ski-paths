@@ -2,33 +2,74 @@
 
 from __future__ import annotations
 
-from ..schemas import VideoInfo
+import cv2
+
+from ..schemas import Frame, VideoInfo
 
 
 def probe_video(path: str) -> VideoInfo:
-    """Read basic video properties without loading frames.
+    """Read basic video properties without loading frames."""
+    capture = cv2.VideoCapture(str(path))
+    if not capture.isOpened():
+        raise FileNotFoundError(f"Could not open video: {path}")
+    try:
+        width = int(capture.get(cv2.CAP_PROP_FRAME_WIDTH))
+        height = int(capture.get(cv2.CAP_PROP_FRAME_HEIGHT))
+        fps = float(capture.get(cv2.CAP_PROP_FPS))
+        frame_count = int(capture.get(cv2.CAP_PROP_FRAME_COUNT))
+    finally:
+        capture.release()
 
-    Pseudocode:
-        open the video
-        if it cannot be opened: raise a clear error naming the file
-        read width, height, fps and frame count
-        treat missing or nonsensical values as problems to handle, not trust
-        return VideoInfo
-    """
-    raise NotImplementedError("Step 1.1")
+    if width <= 0 or height <= 0:
+        raise ValueError(f"Video has no usable frame size: {path}")
+    if not (0 < fps < 1000):
+        raise ValueError(f"Video has an unusable frame rate ({fps}): {path}")
+    # Some files report a negative or missing count. Treat it as unknown.
+    frame_count = max(frame_count, 0)
+    return VideoInfo(path=str(path), width=width, height=height, fps=fps, frame_count=frame_count)
+
+
+def _resize_to_width(image, width: int):
+    """Resize an image to a target width, preserving its shape."""
+    height, current_width = image.shape[:2]
+    if current_width == width:
+        return image
+    new_height = round(height * width / current_width)
+    # INTER_AREA is best for shrinking, INTER_LINEAR for enlarging.
+    interpolation = cv2.INTER_AREA if width < current_width else cv2.INTER_LINEAR
+    return cv2.resize(image, (width, new_height), interpolation=interpolation)
 
 
 def iter_frames(path: str, config: dict, start_frame: int = 0, end_frame: int | None = None):
-    """Yield normalized Frame objects one at a time.
+    """Yield normalized RGB Frame objects one at a time.
 
-    Pseudocode:
-        step = choose which source frames to keep to reach processing_fps
-        for each decoded frame between start_frame and end_frame:
-            skip it if it is not on the sampling step
-            convert BGR to RGB
-            resize to processing_width, preserving shape
-            yield Frame with its real timestamp
-
-    Yield frames rather than building a list: full videos will not fit in memory.
+    Frames are sampled by time to reach processing_fps. A video slower than
+    processing_fps keeps every frame. end_frame is exclusive.
     """
-    raise NotImplementedError("Step 1.1")
+    info = probe_video(path)
+    target_fps = min(float(config["video"]["processing_fps"]), info.fps)
+    width = int(config["video"]["processing_width"])
+    keep_interval_s = 1.0 / target_fps
+
+    capture = cv2.VideoCapture(str(path))
+    try:
+        if start_frame > 0:
+            # Seeking can be imprecise with some codecs. Good enough for now.
+            capture.set(cv2.CAP_PROP_POS_FRAMES, start_frame)
+
+        index = start_frame
+        next_keep_time_s = start_frame / info.fps
+        while end_frame is None or index < end_frame:
+            ok, image_bgr = capture.read()
+            if not ok:
+                break
+            time_s = index / info.fps
+            # The small tolerance stops rounding errors from skipping a frame.
+            if time_s + 1e-9 >= next_keep_time_s:
+                image_rgb = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2RGB)
+                image = _resize_to_width(image_rgb, width)
+                yield Frame(index=index, time_s=time_s, image=image)
+                next_keep_time_s += keep_interval_s
+            index += 1
+    finally:
+        capture.release()

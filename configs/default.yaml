@@ -9,14 +9,16 @@ shots:
   min_shot_seconds: 2.0       # Ignore shots too short to plan on
 
 models:
-  segmentation: "TODO: choose in step 1.4"
-  depth: "TODO: choose in step 1.5"
+  segmentation: "facebook/mask2former-swin-small-coco-panoptic"  # COCO panoptic has a snow class
+  depth: "depth-anything/Depth-Anything-V2-Metric-Outdoor-Small-hf"
   detector: "TODO: choose in step 4.1"
   predictor_checkpoint: "models/predictor.pt"
 
 geometry:
   ransac_iterations: 200
   ransac_inlier_meters: 0.15
+  ground_sample_count: 3000   # Snow pixels sampled per frame for the plane fit
+  grid_spacing_m: 5.0         # Debug grid square size
   typical_camera_height_m: 1.5  # Helmet or chest mount above the snow
   typical_skier_height_m: 1.6   # Allows for an athletic crouch
 
@@ -56,6 +58,8 @@ terrain_view:
   obstacle_buffer_m: 3.0        # Cells this close to obstacles are red
   layer_opacity: 0.45
   show_legend: true
+
+cache_dir: "data/cache"         # Saved model outputs (step 1.7)
 
 confidence:
   fade_start: 0.6             # Overlay fully visible above this

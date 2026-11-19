@@ -5,17 +5,32 @@ Learning step 1.7.
 
 from __future__ import annotations
 
+import hashlib
+import json
+import os
+import pickle
+from pathlib import Path
+
+
+def cache_key(video_id: str, stage_name: str, settings: dict) -> str:
+    """A short hash that changes whenever anything affecting the result changes."""
+    payload = json.dumps({"video": video_id, "stage": stage_name, "settings": settings}, sort_keys=True, default=str)
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
+
 
 def cached_stage(cache_dir: str, video_id: str, stage_name: str, settings: dict, compute):
-    """Return a saved result if one exists, otherwise compute and save it.
+    """Return a saved result if one exists, otherwise compute and save it."""
+    key = cache_key(video_id, stage_name, settings)
+    path = Path(cache_dir) / video_id / f"{stage_name}-{key}.pkl"
+    if path.exists():
+        with open(path, "rb") as file:
+            return pickle.load(file)
 
-    Pseudocode:
-        key = hash of (video_id, stage_name, settings)
-        file = cache_dir / video_id / stage_name-key
-        if file exists:
-            return its contents
-        result = compute()
-        save result to file
-        return result
-    """
-    raise NotImplementedError("Step 1.7")
+    result = compute()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # Write to a temporary file first so an interrupted run never leaves half a cache file.
+    temporary = path.with_suffix(".tmp")
+    with open(temporary, "wb") as file:
+        pickle.dump(result, file)
+    os.replace(temporary, path)
+    return result

@@ -16,11 +16,15 @@ dependencies = [
     "tqdm",
     "matplotlib",
     "scenedetect",
+    "transformers",
+    "scipy",  # Needed by Mask2Former
+    "geocalib @ git+https://github.com/cvg/GeoCalib",
     # Install torch and torchvision first, using the selector on pytorch.org
     # so that you get the build matching your graphics card.
     "torch",
     "torchvision",
     "transformers",
+    "scipy",  # Needed by Mask2Former
     "ultralytics",
 ]
 
@@ -32,3 +36,4 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["src"]

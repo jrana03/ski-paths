@@ -75,6 +75,7 @@ class Shot:
     shot_id: int
     start_frame: int
     end_frame: int  # Exclusive
+    plannable: bool = True  # False when shorter than min_shot_seconds
 
 
 # ----- Perception ---------------------------------------------------------------
