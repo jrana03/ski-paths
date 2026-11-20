@@ -1,8 +1,8 @@
 """Decide how much to trust each frame and how visible the overlay should be.
 
-Learning steps 2.6 (first version) and 6.1 (full version).
+Learning steps 2.6 (first version) and 7.1 (full version).
 The core promise of the project: hard footage produces a faded overlay, never
-a confidently wrong path.
+confidently wrong colors or arrows.
 """
 
 from __future__ import annotations

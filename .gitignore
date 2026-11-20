@@ -10,6 +10,7 @@ __pycache__/
 data/raw/**/*
 data/labels/**/*
 data/trajectories/**/*
+data/cache/
 models/*
 outputs/*
 !**/.gitkeep

@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Optional
 
 from .cache import cached_stage
 from .ingest.shots import split_into_shots
@@ -21,25 +20,25 @@ from .geometry.ground import depth_to_points, fit_ground_plane, smooth_ground
 from .geometry.scale import combine_scale, scale_from_camera_height
 from .rendering.debug import draw_depth, draw_gravity, draw_ground_grid, draw_scene_mask, write_debug_video
 from .schemas import GeometryFrame
-from .schemas import SkiStyle
+import numpy as np
 
 log = logging.getLogger(__name__)
 
 
-def run_pipeline(video_path: str, output_path: str, config: dict, style: Optional[SkiStyle] = None) -> list:
+def run_pipeline(video_path: str, output_path: str, config: dict) -> list:
     """Process a complete video.
 
-    style=None (the default) gives the terrain view: beginner difficulty layers.
-    A SkiStyle gives the optimal path view for that style.
+    Output: the snow colored by beginner difficulty, other skiers highlighted
+    with their predicted movement, and arrows around anything in the way.
 
     Pseudocode:
         info = probe_video(video_path)
         shots = split_into_shots(video_path, config)
         boosts = load optional boosts that are enabled and available
 
-        for each shot long enough to plan on:
+        for each usable shot:
             try:
-                overlays = process_shot(shot, style, boosts, config)
+                overlays = process_shot(shot, boosts, config)
             except a recoverable stage failure:
                 log the reason
                 overlays = the shot's frames with no overlay
@@ -97,67 +96,90 @@ def debug_frames(frames: list, perception: dict, geometry: list | None = None, c
             report = score_frame(
                 perception["masks"][i], geometry[i], previous, config, perception["gravity"][i].confidence
             )
+            if i % 20 == 0:
+                print(i, report.components, round(float(np.degrees(geometry[i].ground.slope_radians)), 1))
             image = draw_ground_grid(image, geometry[i], config, overlay_opacity(report, config))
             previous = geometry[i]
         yield draw_depth(image, perception["depth"][i])
 
 
-def process_shot(shot, style: Optional[SkiStyle], boosts: dict, config: dict) -> list:
+def process_shot(shot, boosts: dict, config: dict) -> list:
     """Turn one continuous shot into a list of OverlayFrame objects.
 
     Pseudocode:
         frames = load the shot's normalized frames
         perception = run_perception(frames, boosts, config)
         geometry = build_geometry(frames, perception, boosts, config)
+        terrain = map_terrain(frames, perception, geometry, config)          # Milestone 3
+        tracks, trajectories = follow_skiers(frames, geometry, config)      # Milestone 4
+        predictions = predict_skiers(trajectories, frames, config)          # Milestone 5
+        detours = find_detours(frames, geometry, terrain, predictions, config)  # Milestone 6
 
-        if style is None:
-            return terrain_view(frames, perception, geometry, config)
-        return optimal_path_view(frames, perception, geometry, style, config)
+        for each frame:
+            confidence = score_frame(...)
+            add an OverlayFrame with that frame's grid, difficulty, active tracks,
+                predictions, hazards and detour
+
+    Build it up one milestone at a time: each new layer is optional, so the
+    output keeps working while later layers are still empty.
     """
-    raise NotImplementedError("Build progressively: steps 2.5, 3.6, 3.7, 4.5, 5.6")
+    raise NotImplementedError("Build progressively: steps 3.5, 4.5, 5.6, 6.4")
 
 
-def terrain_view(frames: list, perception: dict, geometry: list, config: dict) -> list:
-    """The default view: color the visible ground by beginner difficulty.
+def map_terrain(frames: list, perception: dict, geometry: list, config: dict) -> list:
+    """Return (TerrainGrid, TerrainDifficulty) for each frame. Milestone 3.
 
-    Other skiers are ignored: they are not highlighted, and the ground they
-    hide is left uncolored until the camera sees it.
+    Other skiers are not obstacles here: they move, so Milestone 6 handles
+    them using predictions. The snow they hide stays uncolored until seen.
 
     Pseudocode:
-        overlays = empty list
+        results = empty list
         previous = None
         for each frame:
             grid = build_local_grid(mask, geometry, config)
             add local slopes and roughness with fit_local_slopes
             difficulty = rate_beginner_difficulty(grid, config)
             difficulty = smooth_difficulty_in_time(previous, difficulty, config)
-            confidence = score_frame(...)
-            add an OverlayFrame with grid and difficulty
+            results.append((grid, difficulty))
             previous = difficulty
-        return overlays
+        return results
     """
-    raise NotImplementedError("Step 3.7")
+    raise NotImplementedError("Step 3.5")
 
 
-def optimal_path_view(frames: list, perception: dict, geometry: list, style: SkiStyle, config: dict) -> list:
-    """Draw a path for the chosen style that avoids predicted skiers.
+def predict_skiers(trajectories: list, frames: list, config: dict) -> dict:
+    """Return {frame index: list of MotionPrediction} at prediction.update_hz. Milestone 5.
 
     Pseudocode:
-        tracks, trajectories = follow_skiers(frames, geometry, config)
-        planner = Planner(style, weights, config)
-
-        overlays = empty list
-        for each planning tick:
-            predictions = predict current skiers' movement
-            grid = build_local_grid(mask, geometry, config)
-            path = planner.plan(grid, skier state, predictions)
-            confidence = score_frame(...)
-            add an OverlayFrame for this moment
-
-        fill frames between ticks by interpolation
-        return overlays
+        predictor = LearnedPredictor if a checkpoint exists, else ConstantVelocityPredictor
+        for each update time:
+            for each trajectory with enough observed history at that time:
+                predict its next future_seconds
+        frames between updates reuse the latest predictions
     """
-    raise NotImplementedError("Build progressively: steps 3.6, 4.5, 5.6")
+    raise NotImplementedError("Step 5.6")
+
+
+def find_detours(frames: list, geometry: list, terrain: list, predictions: dict, config: dict) -> dict:
+    """Return {frame index: (hazards, DetourArrow or None)}. Milestone 6.
+
+    Pseudocode:
+        previous = None
+        for each update time at avoidance.update_hz:
+            position, velocity = estimate_own_motion(geometry, i, config)
+            corridor = build_corridor(position, velocity, time, config)
+            hazards = static_hazards(grid, corridor, config)
+                      + skier_hazards(predictions, corridor, config)
+            urgent = most_urgent(hazards, config)
+            if urgent is None: detour = None
+            else:
+                side = choose_side(urgent, corridor, grid, difficulty, predictions, config)
+                detour = detour_arrow(urgent, side, corridor, config) if side else None
+            detour = stabilize_detour(previous, detour, hazard changed?, config)
+            previous = detour
+        frames between updates reuse the latest result
+    """
+    raise NotImplementedError("Step 6.4")
 
 
 def load_perception_models(config: dict) -> dict:
@@ -210,7 +232,10 @@ def build_geometry(frames: list, perception: dict, boosts: dict, config: dict) -
 
     raw_planes = []
     for i in range(len(frames)):
-        points = depth_to_points(perception["depth"][i], perception["masks"][i], intrinsics, sample_count, seed=i)
+        points = depth_to_points(
+            perception["depth"][i], perception["masks"][i], intrinsics, sample_count, seed=i,
+            max_depth_m=float(config["geometry"].get("ground_max_depth_m", 25.0)),
+        )
         raw_planes.append(fit_ground_plane(points, perception["gravity"][i], config, seed=i))
     planes = smooth_ground(raw_planes)
     if planes[0] is None:

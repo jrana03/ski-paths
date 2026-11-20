@@ -1,1 +1,1 @@
-"""The default terrain view: ground difficulty for a beginner."""
+"""Map the visible snow ahead and rate how difficult each patch is for a beginner."""

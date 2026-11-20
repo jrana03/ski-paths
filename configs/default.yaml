@@ -6,7 +6,7 @@ video:
 
 shots:
   detector_threshold: 27.0    # Sensitivity of editing-cut detection
-  min_shot_seconds: 2.0       # Ignore shots too short to plan on
+  min_shot_seconds: 2.0       # Shots shorter than this are passed through without an overlay
 
 models:
   segmentation: "facebook/mask2former-swin-small-coco-panoptic"  # COCO panoptic has a snow class
@@ -18,6 +18,7 @@ geometry:
   ransac_iterations: 200
   ransac_inlier_meters: 0.15
   ground_sample_count: 3000   # Snow pixels sampled per frame for the plane fit
+  ground_max_depth_m: 25.0    # Only snow closer than this is used for the plane fit
   grid_spacing_m: 5.0         # Debug grid square size
   typical_camera_height_m: 1.5  # Helmet or chest mount above the snow
   typical_skier_height_m: 1.6   # Allows for an athletic crouch
@@ -29,25 +30,13 @@ prediction:
   sample_hz: 5
   observed_seconds: 2.0
   future_seconds: 3.0
+  update_hz: 5                # How often predictions are refreshed while rendering
 
-planning:
-  replan_hz: 5
-  grid_length_m: 60.0         # Distance ahead of the skier
+# The snow ahead, colored by how difficult it is for a beginner. Milestone 3.
+terrain:
+  grid_length_m: 40.0           # Distance ahead of the skier that is mapped
   grid_width_m: 30.0
   cell_size_m: 0.5
-  heading_bins: 16
-  unseen_cell_cost: 5.0       # Terrain we cannot see is not free terrain
-
-physics:
-  mass_kg: 75.0
-  snow_friction: 0.05
-  drag_area_m2: 0.5           # Drag coefficient times frontal area
-  air_density: 1.1
-  max_lateral_accel_ms2: 8.0
-
-# Default view, used when no style is selected: the visible ground colored by
-# how difficult it is for a beginner. Learning step 3.7.
-terrain_view:
   slope_smoothing_m: 2.0        # Area averaged when calculating each cell's slope
   beginner_slope_bands_deg:     # Upper slope limit for each layer
     green: 10.0                 # Comfortable
@@ -59,6 +48,23 @@ terrain_view:
   layer_opacity: 0.45
   show_legend: true
 
+# Arrows around whatever is in the filming skier's way. Milestone 6.
+avoidance:
+  update_hz: 5                  # How often hazards and arrows are recalculated
+  motion_window_s: 0.6          # Recent camera motion used to estimate heading and speed
+  min_speed_ms: 1.0             # Slower than this: assume heading downhill
+  lookahead_seconds: 3.0        # How far ahead the travel corridor reaches, in time
+  min_lookahead_m: 10.0         # ...and at least this far, for slow skiing
+  corridor_half_width_m: 1.0    # Roughly a skier's width plus a little
+  static_clearance_m: 1.5       # Extra room kept from trees, rocks and fences
+  skier_clearance_m: 3.0        # Extra room kept from other skiers
+  uncertainty_sigmas: 2.0       # Widen skier margins by this many standard deviations
+  warn_within_seconds: 3.0      # Ignore hazards further away than this
+  detour_width_m: 4.0           # How much free space a side needs to be a safe way around
+  detour_margin_m: 1.0          # Arrow passes this far outside the hazard's radius
+  side_hold_seconds: 0.8        # Hysteresis: the other side must stay better this long to switch
+  arrow_smoothing_seconds: 0.3
+
 cache_dir: "data/cache"         # Saved model outputs (step 1.7)
 
 confidence:
@@ -66,7 +72,6 @@ confidence:
   hide_below: 0.3             # Overlay hidden below this
 
 rendering:
-  path_smoothing_seconds: 0.5
   show_debug: false
 
 # Everything below is off by default. The pipeline must work with no boosts.

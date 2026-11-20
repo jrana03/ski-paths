@@ -1,4 +1,4 @@
-"""OPTIONAL BOOST: read sensor data embedded in some video files. Step 6.2.
+"""OPTIONAL BOOST: read sensor data embedded in some video files. Step 7.2.
 
 Nothing in the core pipeline may require this file to succeed.
 """
@@ -16,4 +16,4 @@ def read_telemetry(path: str) -> dict | None:
         align the samples with video time
         return them
     """
-    raise NotImplementedError("Step 6.2")
+    raise NotImplementedError("Step 7.2")

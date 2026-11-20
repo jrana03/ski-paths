@@ -1,4 +1,4 @@
-"""Draw the default terrain view: colored difficulty layers. Step 3.7."""
+"""Draw the difficulty colors on the snow. Step 3.5."""
 
 from __future__ import annotations
 
@@ -15,9 +15,9 @@ def draw_difficulty_layers(image, grid, difficulty, geometry, scene_mask, opacit
 
     The colors should look like they lie on the snow, as the debug grid did in step 2.5.
     """
-    raise NotImplementedError("Step 3.7")
+    raise NotImplementedError("Step 3.5")
 
 
 def draw_difficulty_legend(image):
     """Pseudocode: draw a small key explaining each color for a beginner."""
-    raise NotImplementedError("Step 3.7")
+    raise NotImplementedError("Step 3.5")

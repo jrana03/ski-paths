@@ -2,16 +2,16 @@
 
 import numpy as np
 
-from ski_paths.geometry.ground import downhill_from_gravity, fit_ground_plane, smooth_ground
+from ski_paths.geometry.ground import downhill_from_gravity, fit_ground_plane, plausible_ground, smooth_ground
 from ski_paths.schemas import GravityEstimate, GroundPlane
 
 GRAVITY_LEVEL = np.array([0.0, 1.0, 0.0])  # Level camera: gravity points along camera +y
 
 
 def tilted_plane(slope_deg):
-    """Snow 1.5 m below the camera that drops away as you look forward (z)."""
+    """Snow 1.5 m below the camera. Positive slopes drop away as you look forward (z)."""
     s = np.radians(slope_deg)
-    normal = np.array([0.0, -np.cos(s), -np.sin(s)])  # Up out of the snow, tilted back toward the camera
+    normal = np.array([0.0, -np.cos(s), np.sin(s)])  # Up out of the snow, leaning downhill
     return normal, 1.5
 
 
@@ -57,3 +57,20 @@ def test_smooth_ground_holds_through_bad_frame():
     assert len(smoothed) == 3
     assert np.allclose(smoothed[1].normal_camera, [0, -1, 0]), "A poor fit should not move the ground"
     assert smoothed[1].offset == 1.5
+
+
+def test_snow_rising_ahead_is_rejected():
+    """POV footage faces downhill: a plane that climbs ahead of the camera is a depth error."""
+    falling, _ = tilted_plane(20)
+    rising, _ = tilted_plane(-20)
+    assert plausible_ground(falling, GRAVITY_LEVEL)
+    assert not plausible_ground(rising, GRAVITY_LEVEL)
+
+
+def test_too_steep_is_rejected_even_after_refit(config):
+    """Every point lies on a 40 degree slope, so the refit cannot escape the 30 degree limit."""
+    rng = np.random.default_rng(1)
+    normal, offset = tilted_plane(40)
+    points = sample_plane(normal, offset, 500, rng)
+    config = {**config, "geometry": {"ransac_iterations": 100, "ransac_inlier_meters": 0.15}}
+    assert fit_ground_plane(points, GravityEstimate(GRAVITY_LEVEL, 1.0), config) is None

@@ -2,8 +2,6 @@
 
 ## Skiing
 - **Fall line:** the direct downhill direction at a given point.
-- **Carving:** turning on the ski's edge so that it follows an arc with little skidding.
-- **Turn radius:** the size of the arc a skier follows.
 - **Moguls:** bumps formed on a slope as many skiers turn in the same places.
 - **Slope angle:** how steep the ground is, in degrees from flat.
 - **Roughness:** how bumpy the snow is: the spread of the surface around a smooth fitted plane.
@@ -35,7 +33,8 @@
 
 ## Computer vision models
 - **Segmentation:** assigning a category to every pixel.
-- **SegFormer:** a transformer-based segmentation network.
+- **Mask2Former:** a transformer-based segmentation network that predicts a set of masks, each with a class.
+- **COCO panoptic:** a labeled image dataset with 133 classes, including snow; Mask2Former's weights here were trained on it.
 - **SAM 2 (Segment Anything Model 2):** outlines objects from a click; useful for labeling.
 - **Depth Anything V2:** estimates per-pixel distance from one image.
 - **Monocular depth:** estimating depth from a single camera.
@@ -60,12 +59,14 @@
 - **Drift:** small motion errors accumulating over time.
 - **Hysteresis:** resisting a change of state until the reason for it is strong, which prevents flickering.
 
-## Planning
-- **A\* (A-star):** finds the lowest-cost route using an estimate of remaining cost.
-- **Heuristic:** that estimate of remaining cost.
-- **Lattice:** a search graph containing only physically possible moves.
+## Terrain and avoidance
 - **Occupancy grid:** a map dividing space into free and blocked cells.
 - **Distance transform:** computes each cell's distance to the nearest obstacle.
+- **Connected components:** groups of touching cells, used to turn obstacle cells into whole trees or rocks.
+- **Travel corridor:** the strip of snow the filming skier will cover in the next few seconds if they keep going.
+- **Hazard:** anything in or near the corridor: a tree, rock, fence, or a skier predicted to be there when you arrive.
+- **Time to contact:** seconds until the skier reaches a hazard at their current speed.
+- **Detour:** the way around a hazard, drawn as an arrow on the snow.
 - **Spline:** a smooth curve fitted through points.
 - **HUD (heads-up display):** information overlaid on the view ahead.
 
@@ -75,5 +76,7 @@
 - **Recall:** the share of real objects that were found.
 - **mAP (mean average precision):** overall object detection score.
 - **IDF1 (identification F1 score):** how consistently a tracker keeps correct identities.
+- **Lead time:** how many seconds before reaching a hazard the warning appeared.
+- **False alarm:** a warning shown when nothing was actually in the way.
 - **ADE (average displacement error):** average distance from the true path.
 - **FDE (final displacement error):** distance from the true end point.

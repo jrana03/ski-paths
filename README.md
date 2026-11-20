@@ -1,8 +1,10 @@
 # Ski Paths
 
-Give it an ordinary ski point-of-view (POV) video and it overlays one of two views.
+Give it an ordinary ski point-of-view (POV) video and it overlays three layers, so whatever the filming skier is approaching is mapped for them:
 
-**Terrain view (default, when no style is selected):** the visible ground is colored in layers by how difficult it is for a beginner skier. Other skiers are ignored.
+1. **Terrain difficulty:** the visible snow is colored by how difficult it is for a beginner skier.
+2. **Other skiers:** each one is highlighted, with a predicted route for the next few seconds that widens with uncertainty.
+3. **Go-around arrows:** when a tree, rock, fence or another skier is in the way, arrows on the snow show which side to pass it on.
 
 | Color | Meaning for a beginner |
 |---|---|
@@ -12,17 +14,9 @@ Give it an ordinary ski point-of-view (POV) video and it overlays one of two vie
 | Red | Avoid: too steep, too rough, or close to obstacles |
 | No color | The camera can't see it well enough to judge |
 
-**Optimal path view (when a style is selected):** a heads-up-display path is drawn on the snow. Other skiers are highlighted, their movement is predicted, and the path avoids them.
+> **Status:** Milestones 1 and 2 (video, scene models, ground geometry) are built. Later stages contain pseudocode and raise `NotImplementedError` until implemented.
 
-| Style | Path character |
-|---|---|
-| Max speed | Close to straight downhill, minimal turning, wide margin around people |
-| Learn to carve | Regular S-turns at a target radius |
-| Beginner | Gentler lines, more speed-controlling turns, away from crowds |
-
-> **Status:** project template. Every function contains pseudocode and raises `NotImplementedError` until it is implemented.
-
-> **Safety:** this is an offline visualization of recorded video. It cannot see hazards out of frame and must never be used as on-slope guidance.
+> **Safety:** this is an offline visualization of recorded video. It cannot see hazards out of frame, and its distances are estimates. It must never be used as on-slope guidance.
 
 ## Start here
 
@@ -30,15 +24,21 @@ Give it an ordinary ski point-of-view (POV) video and it overlays one of two vie
 2. Work through [the learning plan](docs/LEARNING_PLAN.md) in order.
 3. Look up unfamiliar terms in [the glossary](docs/GLOSSARY.md).
 
+## Run it
+
+```powershell
+.venv\Scripts\python.exe scripts/run_pipeline.py data/raw/dev/clip1.mp4 outputs/debug.mp4
+```
+
 ## Repository map
 
 ```
-configs/      Tunable settings and skiing-style preferences
-data/         Video, labels and trajectories (ignored by Git)
+configs/      Tunable settings
+data/         Video, labels, trajectories and the model-output cache (ignored by Git)
 docs/         Architecture, learning plan and glossary
 models/       Downloaded and trained weights (ignored by Git)
 notebooks/    Your experiments
-outputs/      Rendered videos, cache and results (ignored by Git)
+outputs/      Rendered videos and results (ignored by Git)
 scripts/      Command-line programs
 src/ski_paths/
   schemas.py    Data passed between stages
@@ -46,11 +46,11 @@ src/ski_paths/
   ingest/       Video reading and cut detection
   perception/   Pre-trained scene models
   geometry/     Camera, ground and coordinate math
+  terrain/      Map of the snow ahead and beginner difficulty rules
   tracking/     Following other skiers
   prediction/   Custom-trained movement model
-  terrain/      Beginner difficulty rating for the terrain view
-  planning/     Physics, costs and path search
-  rendering/    Debug views and final overlay
+  avoidance/    What is in the way, and which side to pass it on
+  rendering/    Debug views and the final overlay
   evaluation/   Metrics
-tests/        Test outlines to complete as you build
+tests/        Tests, plus outlines to complete as you build
 ```

@@ -38,48 +38,48 @@ Good habits throughout:
 - [ ] **0.4 Understand the contracts**
   - **Learn:** Python dataclasses and type hints; YAML.
   - **Build:** read `docs/ARCHITECTURE.md` and `schemas.py`. Implement `config.py`.
-  - **Done when:** you can load both config files, and can explain each coordinate frame without looking.
+  - **Done when:** you can load the config file, and can explain each coordinate frame without looking.
 
 ---
 
 ## Milestone 1: See the scene
 
-- [ ] **1.1 Read video** (`ingest/video.py`)
+- [x] **1.1 Read video** (`ingest/video.py`)
   - **Learn:** frames, frame rate, resolution; BGR vs. RGB; video codecs.
   - **Build:** `probe_video`, `iter_frames`.
   - **Done when:** every clip loads, and timestamps increase steadily at your chosen rate.
 
-- [ ] **1.2 Find cuts** (`ingest/shots.py`)
+- [x] **1.2 Find cuts** (`ingest/shots.py`)
   - **Learn:** content-based scene detection.
   - **Build:** `split_into_shots`.
   - **Done when:** an edited clip splits correctly at its cuts, and an unedited one remains one shot.
 
-- [ ] **1.3 Debug video** (`rendering/debug.py`)
+- [x] **1.3 Debug video** (`rendering/debug.py`)
   - **Learn:** OpenCV drawing; alpha blending.
   - **Build:** `write_debug_video`, `draw_scene_mask`, `draw_depth`. Test them with fake masks.
   - **Done when:** you can export a video with an overlay and play it.
 
-- [ ] **1.4 Segmentation** (`perception/segmentation.py`)
+- [x] **1.4 Segmentation** (`perception/segmentation.py`)
   - **Learn:** semantic segmentation; encoder and decoder networks; label sets; Hugging Face model loading.
   - **Build:** `SceneSegmenter`, `map_model_labels`, then `mark_own_body`. Compare a few pre-trained label sets and pick one that has snow.
   - **Done when:** the mask video separates snow, trees, sky and people on dev clips. Write down where it fails.
 
-- [ ] **1.5 Depth** (`perception/depth.py`)
+- [x] **1.5 Depth** (`perception/depth.py`)
   - **Learn:** monocular depth; relative vs. metric depth; why one image cannot truly determine scale.
   - **Build:** `DepthEstimator`.
   - **Done when:** the depth video looks sensible, with low flicker on well-lit clips. Try a flat-light clip and record what happens.
 
-- [ ] **1.6 Gravity and lens** (`perception/calibration.py`)
+- [x] **1.6 Gravity and lens** (`perception/calibration.py`)
   - **Learn:** focal length; lens distortion; gravity from visual clues. Read the GeoCalib project page and paper summary.
   - **Build:** `CameraCalibrator`, `combine_intrinsics`, `smooth_gravity`, `draw_gravity`.
   - **Done when:** the drawn horizon broadly follows the real one, including when the skier leans.
 
-- [ ] **1.7 Cache** (`cache.py`)
+- [x] **1.7 Cache** (`cache.py`)
   - **Learn:** hashing settings for cache keys; disk formats for arrays.
   - **Build:** `cached_stage`.
   - **Done when:** a second run skips the models and is dramatically faster.
 
-- [ ] **1.8 Connect it** (`pipeline.py`, `scripts/run_pipeline.py`)
+- [x] **1.8 Connect it** (`pipeline.py`, `scripts/run_pipeline.py`)
   - **Build:** `run_perception`, a first version of `run_pipeline`, and the command-line script.
   - **Done when:** **Checkpoint:** one command turns any dev clip into a debug video showing masks, depth and horizon.
 
@@ -89,76 +89,66 @@ Good habits throughout:
 
 This is the hardest conceptual milestone and the one that decides how convincing the final demo looks.
 
-- [ ] **2.1 Camera math** (`geometry/projection.py`, `tests/test_projection.py`)
+- [x] **2.1 Camera math** (`geometry/projection.py`, `tests/test_projection.py`)
   - **Learn:** pinhole camera model; rays; rotation matrices; line-plane intersection.
   - **Build:** all projection functions and their tests. Work one example by hand first.
   - **Done when:** tests pass with `pytest`.
 
-- [ ] **2.2 Fit the snow** (`geometry/ground.py`)
+- [x] **2.2 Fit the snow** (`geometry/ground.py`)
   - **Learn:** planes and normals; RANSAC; dot products and projections.
   - **Build:** `depth_to_points`, `fit_ground_plane`, `downhill_from_gravity`. Test RANSAC first on synthetic points with outliers.
   - **Done when:** synthetic planes are recovered accurately, and on real clips, the downhill arrow is plausible.
 
-- [ ] **2.3 Scale** (`geometry/scale.py`)
+- [x] **2.3 Scale** (`geometry/scale.py`)
   - **Learn:** scale ambiguity; robust statistics such as the median.
   - **Build:** `scale_from_camera_height`, `combine_scale`.
   - **Done when:** a known object or distance in a clip measures roughly correctly.
 
-- [ ] **2.4 Camera motion** (`geometry/camera_motion.py`)
+- [x] **2.4 Camera motion** (`geometry/camera_motion.py`)
   - **Learn:** corner features; optical flow; PnP; drift.
   - **Build:** all three functions. Draw tracked points to debug.
   - **Done when:** tracked points stay on stationary things and the camera path looks like a ski run from above.
 
-- [ ] **2.5 Stick a grid to the snow** (`rendering/debug.py`, `geometry/ground.py`, `pipeline.py`)
+- [x] **2.5 Stick a grid to the snow** (`rendering/debug.py`, `geometry/ground.py`, `pipeline.py`)
   - **Learn:** temporal filtering; the tradeoff between lag and smoothness.
   - **Build:** `smooth_ground`, `draw_ground_grid`, `build_geometry`.
   - **Done when:** the grid appears attached to the snow on dev clips, with minimal sliding or shaking.
 
-- [ ] **2.6 First confidence score** (`confidence.py`)
+- [x] **2.6 First confidence score** (`confidence.py`)
   - **Learn:** combining weak signals; thresholds and hysteresis.
   - **Build:** `score_frame`, `overlay_opacity`.
   - **Done when:** **Checkpoint:** the grid fades on bad stretches of stress clips and stays solid on good ones.
 
 ---
 
-## Milestone 3: Plan a path
+## Milestone 3: Map the terrain
 
-Build this on synthetic grids first, because it needs no video and is much faster to debug.
+The first shareable result: the snow ahead colored by difficulty. Write the terrain tests first, because they use synthetic grids and need no video.
 
-- [ ] **3.1 Bird's-eye grid** (`planning/grid.py`)
+- [ ] **3.1 Bird's-eye grid** (`terrain/grid.py`)
   - **Learn:** occupancy grids; distance transforms.
   - **Build:** `build_local_grid`.
-  - **Done when:** a debug top-down picture matches the trees and open snow in the frame.
+  - **Done when:** a top-down debug picture matches the trees and open snow in the frame, and unseen ground is marked unseen.
 
-- [ ] **3.2 Physics** (`planning/physics.py`)
-  - **Learn:** forces on a slope; drag; turning acceleration.
-  - **Build:** all three functions and the physics test in `tests/test_planning.py`.
-  - **Done when:** terminal speed gives sensible values on typical slope angles.
+- [ ] **3.2 Local slope and roughness** (`geometry/ground.py`)
+  - **Learn:** local plane fitting; slope from a surface normal; roughness as spread around a plane.
+  - **Build:** `fit_local_slopes`.
+  - **Done when:** on a synthetic two-slope surface, each half gets its own slope, and real clips give plausible values. Note how noisy far cells are.
 
-- [ ] **3.3 Style costs** (`planning/costs.py`, `configs/styles.yaml`)
-  - **Learn:** cost functions; how weights encode preferences.
-  - **Build:** `move_cost`, `rhythm_cost`.
-  - **Done when:** you can explain, per style, why each weight has its value.
+- [ ] **3.3 Difficulty rules** (`terrain/difficulty.py`, `tests/test_terrain.py`)
+  - **Learn:** rule-based classification; why unknown must never look safe.
+  - **Build:** `rate_beginner_difficulty` and the terrain tests.
+  - **Done when:** the tests pass, and you can explain every color in a frame from its slope, roughness and obstacle distance.
 
-- [ ] **3.4 A\* search** (`planning/search.py`)
-  - **Learn:** Dijkstra and A*; priority queues; admissible heuristics; state lattices.
-  - **Build:** first a plain 2D A*, then add heading. Add time later. Complete the remaining planning tests.
-  - **Done when:** tests pass and paths differ clearly by style on synthetic slopes.
+- [ ] **3.4 Steady colors** (`terrain/difficulty.py`)
+  - **Learn:** temporal smoothing on a moving map; why caution should change faster than reassurance.
+  - **Build:** `smooth_difficulty_in_time`.
+  - **Done when:** colors stop flickering, and a newly seen hazard still turns red immediately.
 
-- [ ] **3.5 Smooth the path** (`planning/smoothing.py`)
-  - **Learn:** splines; curvature; forward-backward speed profiles.
-  - **Build:** `smooth_path`, `add_speed_profile`.
-  - **Done when:** curves are smooth, avoid obstacles, and respect the turn radius limit.
-
-- [ ] **3.6 Draw the HUD** (`planning/planner.py`, `rendering/hud.py`, `pipeline.py`)
-  - **Learn:** perspective rendering; occlusion masks; hysteresis against flip-flopping.
-  - **Build:** `Planner`, `draw_path`, `draw_turn_arrows`, `compose_overlay`, `stabilize_path_in_time`.
-  - **Done when:** a clip renders all three styles, with a steady path sitting on the snow.
-
-- [ ] **3.7 Default terrain view** (`geometry/ground.py`, `terrain/difficulty.py`, `rendering/terrain.py`, `rendering/hud.py`, `pipeline.py`, `scripts/run_pipeline.py`, `tests/test_terrain.py`)
-  - **Learn:** local plane fitting; slope from a surface normal; roughness as spread around a plane; rule-based classification; why caution should change faster than reassurance.
-  - **Build:** `fit_local_slopes`, `rate_beginner_difficulty`, `smooth_difficulty_in_time`, `draw_difficulty_layers`, `draw_difficulty_legend`, `terrain_view`, and making `--style` optional. Write the terrain tests first: they use synthetic grids. Only steps 2.5 and 3.1 are needed, so you can do this step right after 3.1 if you prefer.
-  - **Done when:** **Checkpoint:** running with no style colors the snow in steady layers that sit on the ground, gentle runs look mostly green, and steep or tree-lined areas look red. Running with a style still gives the path view. Save both videos: they're your first shareable results.
+- [ ] **3.5 Draw the colors** (`rendering/terrain.py`, `rendering/hud.py`, `pipeline.py`)
+  - **Learn:** projecting polygons; occlusion masks.
+  - **Build:** `draw_difficulty_layers`, `draw_difficulty_legend`, `map_terrain`, the terrain part of `compose_overlay`, and a first `process_shot`.
+  - **Done when:** **Checkpoint:** the colors sit on the snow in steady layers, gentle runs look mostly green, and steep or tree-lined areas look red. Save the video: it's your first shareable result.
 
 ---
 
@@ -185,8 +175,8 @@ Build this on synthetic grids first, because it needs no video and is much faste
   - **Done when:** top-down plots show smooth, ski-like paths.
 
 - [ ] **4.5 Highlight skiers** (`rendering/hud.py`, `pipeline.py`)
-  - **Build:** `draw_skiers`, `follow_skiers`.
-  - **Done when:** highlights are stable and do not cover the filming skier's own body.
+  - **Build:** `draw_skiers`, `follow_skiers`, and add skiers to `process_shot` and `compose_overlay`.
+  - **Done when:** highlights are stable, do not cover the filming skier's own body, and sit on top of the terrain colors.
 
 - [ ] **4.6 Build the dataset** (`scripts/build_trajectories.py`)
   - **Learn:** data quality filtering; exploratory data analysis.
@@ -195,7 +185,7 @@ Build this on synthetic grids first, because it needs no video and is much faste
 
 ---
 
-## Milestone 5: Predict and avoid
+## Milestone 5: Predict where skiers go
 
 - [ ] **5.1 Baseline and metrics** (`prediction/baseline.py`, `evaluation/prediction_metrics.py`)
   - **Learn:** why every model needs a baseline; ADE and FDE.
@@ -222,36 +212,62 @@ Build this on synthetic grids first, because it needs no video and is much faste
   - **Build:** `LearnedPredictor`, `uncertainty_coverage`.
   - **Done when:** you have a results table against the baseline. A small or negative gain is still a valid result, so analyze why rather than hiding it.
 
-- [ ] **5.6 Avoid predicted skiers** (`planning/dynamic_obstacles.py`, `planning/search.py`, `planning/planner.py`, `rendering/hud.py`, `pipeline.py`)
-  - **Learn:** time-expanded search; planning under uncertainty.
-  - **Build:** `MovingObstacles`, time in the search state, `draw_predictions`, and replanning in the pipeline.
-  - **Done when:** **Checkpoint:** paths visibly bend around skiers ahead, and predicted routes widen with uncertainty.
+- [ ] **5.6 Show predicted routes** (`rendering/hud.py`, `pipeline.py`)
+  - **Learn:** drawing uncertainty: ellipses and fading trails.
+  - **Build:** `draw_predictions`, `predict_skiers`, and add predictions to `process_shot`.
+  - **Done when:** **Checkpoint:** each skier shows a route that lies on the snow, widens with uncertainty, and mostly matches where they actually go a few seconds later.
 
 ---
 
-## Milestone 6: Finish and share
+## Milestone 6: Go-around arrows
 
-- [ ] **6.1 Robustness** (`confidence.py`, `pipeline.py`, `tests/test_robustness.py`)
+Build on synthetic grids and predictions first: `tests/test_avoidance.py` needs no video.
+
+- [ ] **6.1 Where am I going?** (`avoidance/corridor.py`)
+  - **Learn:** velocity from noisy positions (a line fit over a short window); time-to-contact.
+  - **Build:** `estimate_own_motion`, `build_corridor`, and the corridor tests.
+  - **Done when:** drawn on the snow, the corridor points where the skier actually goes over the next few seconds.
+
+- [ ] **6.2 What is in the way?** (`avoidance/hazards.py`)
+  - **Learn:** connected components; comparing positions at matching times; safety margins under uncertainty.
+  - **Build:** `static_hazards`, `skier_hazards`, `most_urgent`, and the hazard tests.
+  - **Done when:** tests pass, and on real clips the hazards you'd worry about are flagged while skiers who have already passed are not.
+
+- [ ] **6.3 Which way around?** (`avoidance/detour.py`)
+  - **Learn:** scoring alternatives; passing behind moving objects; smooth curves (splines).
+  - **Build:** `choose_side`, `detour_arrow`, and the side-choice tests.
+  - **Done when:** tests pass, including "both sides blocked gives no arrow".
+
+- [ ] **6.4 Steady arrows on screen** (`avoidance/detour.py`, `rendering/hud.py`, `pipeline.py`)
+  - **Learn:** hysteresis against flip-flopping; drawing on the ground with occlusion.
+  - **Build:** `stabilize_detour`, `draw_detour_arrow`, `draw_blocked_warning`, `find_detours`, and the full `compose_overlay`.
+  - **Done when:** **Checkpoint:** arrows appear early enough to be useful, point to the open side, don't flip on noisy frames, and stay away from where skiers actually went.
+
+---
+
+## Milestone 7: Finish and share
+
+- [ ] **7.1 Robustness** (`confidence.py`, `pipeline.py`, `tests/test_robustness.py`)
   - **Learn:** graceful degradation; error boundaries.
-  - **Build:** the final confidence score, per-shot failure handling and robustness tests.
-  - **Done when:** every stress clip finishes with all boosts off, in both the terrain view and a style.
+  - **Build:** the final confidence score (including arrow confidence), per-shot failure handling and robustness tests.
+  - **Done when:** every stress clip finishes with all boosts off.
 
-- [ ] **6.2 Optional boosts** (`ingest/telemetry.py`)
+- [ ] **7.2 Optional boosts** (`ingest/telemetry.py`)
   - **Learn:** GoPro GPMF metadata; aligning sensor data with video.
   - **Build:** telemetry reading, with IMU gravity as the first boost. Use clips with telemetry to measure GeoCalib's error.
   - **Done when:** a boost measurably helps when present and changes nothing when absent.
 
-- [ ] **6.3 Final evaluation** (`evaluation/path_metrics.py`, `scripts/evaluate.py`)
-  - **Learn:** reporting limitations; why held-out data must stay untouched until the end.
-  - **Build:** path metrics and the evaluation script. Run on held-out clips.
-  - **Done when:** a results table exists, including failures.
+- [ ] **7.3 Final evaluation** (`evaluation/avoidance_metrics.py`, `scripts/evaluate.py`)
+  - **Learn:** reporting limitations; labeling events; why held-out data must stay untouched until the end.
+  - **Build:** label hazard events on a few held-out clips, then the avoidance metrics and the evaluation script.
+  - **Done when:** a results table exists, including misses and false alarms.
 
-- [ ] **6.4 Portfolio** (`scripts/make_demo.py`, `README.md`)
-  - **Build:** a short side-by-side demo of the terrain view and all three styles, a results section, limitations, the safety note and a clear architecture summary. Check model licenses and footage permissions before publishing.
+- [ ] **7.4 Portfolio** (`scripts/make_demo.py`, `README.md`)
+  - **Build:** a short demo showing all three layers, a results section, limitations, the safety note and a clear architecture summary. Check model licenses and footage permissions before publishing.
   - **Done when:** someone unfamiliar with the project can understand it from the first 10 seconds of the video and the top of the `README`.
 
 ---
 
 ## Stretch goals
 
-Only after Milestone 6: real-time speed, learned style preferences from real runs, a trained difficulty model to replace the terrain view's rules, or difficulty levels for skill levels beyond beginner.
+Only after Milestone 7: real-time speed, difficulty levels for skill levels beyond beginner, a trained difficulty model to replace the rules, or a corridor that bends with the skier's current turn.

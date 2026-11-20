@@ -30,8 +30,8 @@ def test_cut_splits_into_two_shots(make_video, config):
     assert_shots_cover_video(shots, 120)
 
 
-def test_short_shots_are_not_plannable(make_video, config):
+def test_short_shots_are_not_usable(make_video, config):
     """At 30 fps, 30 frames is 1 second: shorter than min_shot_seconds."""
     path = make_video([RED] * 30 + [BLUE] * 90)
     shots = split_into_shots(path, config)
-    assert [shot.plannable for shot in shots] == [False, True]
+    assert [shot.usable for shot in shots] == [False, True]

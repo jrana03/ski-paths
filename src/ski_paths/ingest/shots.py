@@ -36,7 +36,7 @@ def split_into_shots(path: str, config: dict) -> list[Shot]:
                 shot_id=shot_id,
                 start_frame=start_frame,
                 end_frame=end_frame,
-                plannable=duration_s >= min_shot_seconds,
+                usable=duration_s >= min_shot_seconds,
             )
         )
     return shots

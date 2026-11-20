@@ -11,20 +11,24 @@ import numpy as np
 from ..schemas import GroundPlane, SceneClass
 from .projection import pixel_to_ray
 
-MAX_TILT_FROM_LEVEL_DEG = 45.0  # Steeper "ground" is probably a wall, tree or mistake
+MAX_TILT_FROM_LEVEL_DEG = 30.0  # Ski runs are rarely steeper; steeper "ground" is probably a mistake
+# POV footage faces down the hill, so the snow should not rise ahead of the camera.
+# Downhill's forward (camera z) part must be at least this; slightly negative allows traverses.
+MIN_DOWNHILL_FORWARD = -0.2
 
 
-def depth_to_points(depth, mask, intrinsics, sample_count: int, seed: int = 0):
+def depth_to_points(depth, mask, intrinsics, sample_count: int, seed: int = 0, max_depth_m: float = 25.0):
     """Return camera-frame 3D points (N x 3) for sampled snow pixels.
 
-    Only the lower two thirds of the image is used: the top is mostly far away,
-    where monocular depth is least reliable.
+    Only nearby snow is used: the lower half of the image, closer than
+    max_depth_m. Far snow is where monocular depth is least reliable, and it
+    can pull the plane away from the snow right under the skier.
     """
     labels = mask.labels
     depth_m = depth.depth_m
     height = labels.shape[0]
-    usable = (labels == SceneClass.SNOW) & np.isfinite(depth_m) & (depth_m > 0)
-    usable[: height // 3] = False
+    usable = (labels == SceneClass.SNOW) & np.isfinite(depth_m) & (depth_m > 0) & (depth_m < max_depth_m)
+    usable[: height // 2] = False
 
     rows, cols = np.nonzero(usable)
     if len(rows) == 0:
@@ -55,15 +59,36 @@ def _refit(points):
     return normal, -normal @ center
 
 
+def plausible_ground(normal, gravity_down) -> bool:
+    """True if a plane could be the snow a POV skier is riding down.
+
+    Two checks, both against gravity:
+    - not tilted more than MAX_TILT_FROM_LEVEL_DEG from level
+    - not rising ahead of the camera: downhill must not point back at the camera
+    """
+    normal = np.asarray(normal, dtype=np.float64)
+    gravity_down = np.asarray(gravity_down, dtype=np.float64)
+    if normal @ -gravity_down < 0:  # Orient the normal up before judging it
+        normal = -normal
+    if normal @ -gravity_down < np.cos(np.radians(MAX_TILT_FROM_LEVEL_DEG)):
+        return False
+    downhill, _ = downhill_from_gravity(normal, gravity_down)
+    return downhill[2] >= MIN_DOWNHILL_FORWARD
+
+
 def fit_ground_plane(points, gravity, config: dict, seed: int = 0) -> GroundPlane | None:
-    """Fit a plane robustly using RANSAC. Returns None with too few points."""
+    """Fit a plane robustly using RANSAC.
+
+    Returns None with too few points, or when the best plane is implausible
+    (see plausible_ground). smooth_ground then holds the last good plane.
+    """
     points = np.asarray(points, dtype=np.float64)
     if len(points) < 3:
         return None
-    up = -np.asarray(gravity.direction_camera, dtype=np.float64)
+    down = np.asarray(gravity.direction_camera, dtype=np.float64)
+    up = -down
     iterations = int(config["geometry"]["ransac_iterations"])
     threshold = float(config["geometry"]["ransac_inlier_meters"])
-    min_cos = np.cos(np.radians(MAX_TILT_FROM_LEVEL_DEG))
     rng = np.random.default_rng(seed)
 
     best_inliers = None
@@ -72,7 +97,7 @@ def fit_ground_plane(points, gravity, config: dict, seed: int = 0) -> GroundPlan
         if candidate is None:
             continue
         normal, offset = candidate
-        if abs(normal @ up) < min_cos:  # Implausibly steep for skiable snow
+        if not plausible_ground(normal, down):
             continue
         inliers = np.abs(points @ normal + offset) < threshold
         if best_inliers is None or inliers.sum() > best_inliers.sum():
@@ -83,7 +108,10 @@ def fit_ground_plane(points, gravity, config: dict, seed: int = 0) -> GroundPlan
     normal, offset = _refit(points[best_inliers])
     if normal @ up < 0:  # Make the normal point up, away from the snow
         normal, offset = -normal, -offset
-    downhill, slope = downhill_from_gravity(normal, gravity.direction_camera)
+    # The refit uses all inliers and can drift past the limits the candidates passed.
+    if not plausible_ground(normal, down):
+        return None
+    downhill, slope = downhill_from_gravity(normal, down)
     return GroundPlane(
         normal_camera=normal,
         offset=float(offset),
@@ -111,10 +139,10 @@ def downhill_from_gravity(normal, gravity):
 
 
 def fit_local_slopes(points_ground, grid, config: dict) -> tuple:
-    """Return slope and roughness for each grid cell, for the terrain view.
+    """Return slope and roughness for each grid cell, for the difficulty colors.
 
-    A single plane gives one slope for the whole view, so the terrain view
-    needs local measurements.
+    A single plane gives one slope for the whole view, so the difficulty colors
+    need local measurements.
 
     Pseudocode:
         for each grid cell:
@@ -127,9 +155,9 @@ def fit_local_slopes(points_ground, grid, config: dict) -> tuple:
         return slope and roughness arrays
 
     Monocular depth is noisy close up and far away, so expect to tune the
-    smoothing area. Step 3.7.
+    smoothing area. Step 3.2.
     """
-    raise NotImplementedError("Step 3.7")
+    raise NotImplementedError("Step 3.2")
 
 
 def smooth_ground(planes: list, strength: float = 0.7, min_inlier_ratio: float = 0.3) -> list:

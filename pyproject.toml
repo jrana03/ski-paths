@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "ski-paths"
 version = "0.0.1"
-description = "Style-aware optimal path overlay for ordinary ski point-of-view video."
+description = "Beginner terrain difficulty, skier movement prediction and go-around arrows for ordinary ski point-of-view video."
 readme = "README.md"
 # Learning plan step 0.1: use a Python version that PyTorch currently supports.
 requires-python = ">=3.11"
