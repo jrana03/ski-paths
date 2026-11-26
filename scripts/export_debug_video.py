@@ -15,6 +15,7 @@ from pathlib import Path
 import numpy as np
 import yaml
 
+# Make the src/ package importable without installing it; parents[1] is the project root.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from ski_paths.ingest.shots import split_into_shots  # noqa: E402
@@ -24,12 +25,14 @@ from ski_paths.schemas import SceneClass, SceneMask  # noqa: E402
 
 
 def fake_mask(height: int, width: int) -> SceneMask:
+    """Return a placeholder SceneMask: sky in the top third, snow below."""
     labels = np.full((height, width), SceneClass.SNOW, dtype=np.uint8)
     labels[: height // 3] = SceneClass.SKY
     return SceneMask(labels=labels)
 
 
 def main() -> None:
+    """Parse arguments, list the shots, and write the first few seconds with a fake mask overlay."""
     parser = argparse.ArgumentParser()
     parser.add_argument("video")
     parser.add_argument("--output", default="outputs/debug_overlay.mp4")
@@ -47,6 +50,7 @@ def main() -> None:
     fps = float(config["video"]["processing_fps"])
     max_frames = int(args.seconds * fps)
 
+    # A generator, so frames stream to the writer one at a time instead of all being held in memory.
     def overlaid_frames():
         for count, frame in enumerate(iter_frames(args.video, config)):
             if count >= max_frames:

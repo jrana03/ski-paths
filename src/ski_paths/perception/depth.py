@@ -25,8 +25,11 @@ class DepthEstimator:
         import torch.nn.functional as F
 
         height, width = frame.image.shape[:2]
+        # The processor resizes and normalizes the image to the model's input size.
         inputs = self.processor(images=frame.image, return_tensors="pt").to(self.device)
         with torch.no_grad():
             predicted = self.model(**inputs).predicted_depth  # 1 x h x w
+        # The model output is smaller than the frame. predicted[:, None] adds a channel axis
+        # (1 x 1 x h x w) because interpolate expects batch x channels x height x width.
         resized = F.interpolate(predicted[:, None], size=(height, width), mode="bilinear", align_corners=False)
         return DepthMap(depth_m=resized[0, 0].float().cpu().numpy(), scale_corrected=False)

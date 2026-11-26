@@ -16,12 +16,14 @@ from pathlib import Path
 
 import yaml
 
+# Make the src/ package importable without installing it; parents[1] is the project root.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from ski_paths.pipeline import run_pipeline  # noqa: E402
 
 
 def main() -> None:
+    """Parse arguments, load the config and render one video."""
     parser = argparse.ArgumentParser()
     parser.add_argument("input")
     parser.add_argument("output")

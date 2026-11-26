@@ -22,12 +22,15 @@ def score_frame(scene_mask, geometry, previous_geometry, config: dict, gravity_c
     warning sign is enough to distrust the frame.
     """
     labels = scene_mask.labels
+    # Only the lower half of the image is checked, where the ground should be.
     lower = labels[labels.shape[0] // 2:]
     snow = min(1.0, float((lower == SceneClass.SNOW).mean()) / GOOD_SNOW_FRACTION)
 
     if previous_geometry is None:
         stability = 1.0
     else:
+        # Angle between this frame's and the previous frame's ground normal (unit vectors).
+        # Clipping guards arccos against tiny rounding errors outside [-1, 1].
         cos = np.clip(geometry.ground.normal_camera @ previous_geometry.ground.normal_camera, -1, 1)
         stability = max(0.0, 1.0 - np.degrees(np.arccos(cos)) / UNSTABLE_DEGREES)
 

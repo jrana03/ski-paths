@@ -19,7 +19,12 @@ from .geometry.camera_motion import estimate_step_motion, integrate_poses, track
 from .geometry.ground import depth_to_points, fit_ground_plane, smooth_ground
 from .geometry.scale import combine_scale, scale_from_camera_height
 from .rendering.debug import draw_depth, draw_gravity, draw_ground_grid, draw_scene_mask, write_debug_video
-from .schemas import GeometryFrame
+from .geometry.ground import fit_local_slopes
+from .geometry.projection import camera_to_ground
+from .rendering.hud import compose_overlay
+from .schemas import GeometryFrame, OverlayFrame
+from .terrain.difficulty import rate_beginner_difficulty, smooth_difficulty_in_time
+from .terrain.grid import build_local_grid
 import numpy as np
 
 log = logging.getLogger(__name__)
@@ -38,7 +43,7 @@ def run_pipeline(video_path: str, output_path: str, config: dict) -> list:
 
         for each usable shot:
             try:
-                overlays = process_shot(shot, boosts, config)
+                overlays = process_shot(frames, perception, boosts, config)
             except a recoverable stage failure:
                 log the reason
                 overlays = the shot's frames with no overlay
@@ -46,9 +51,10 @@ def run_pipeline(video_path: str, output_path: str, config: dict) -> list:
 
     A bad shot must never end the whole run.
 
-    Milestone 2 version: every shot becomes a debug video (mask, horizon,
-    ground grid faded by confidence, depth panel). Later milestones replace the debug frames with process_shot.
-    Returns a list of human-readable notes about shots that failed.
+    Milestone 3 version: each usable shot gets the difficulty colors. Set
+    rendering.show_debug to true for the Milestone 2 debug video instead
+    (mask, horizon, ground grid, depth panel). Short shots pass through
+    unchanged. Returns a list of human-readable notes about shots that failed.
     """
     shots = split_into_shots(video_path, config)
     boosts: dict = {}
@@ -56,26 +62,44 @@ def run_pipeline(video_path: str, output_path: str, config: dict) -> list:
     video_id = Path(video_path).stem
     notes = []
 
+    show_debug = bool(config.get("rendering", {}).get("show_debug", False))
+
+    def plain(frames):
+        """Yield frames without an overlay (with a blank depth panel in debug mode, to keep sizes equal)."""
+        for frame in frames:
+            yield draw_depth(frame.image, _blank_depth(frame.image)) if show_debug else frame.image
+
     def all_frames():
+        """Yield every output image for the whole video, shot by shot."""
         for shot in shots:
             frames = list(iter_frames(video_path, config, shot.start_frame, shot.end_frame))
             if not frames:
                 continue
+            if not shot.usable:
+                notes.append(f"shot {shot.shot_id}: too short, no overlay")
+                yield from plain(frames)
+                continue
             try:
                 perception = run_perception(frames, boosts, config, models, f"{video_id}-shot{shot.shot_id}")
-                geometry = build_geometry(frames, perception, boosts, config)
-                yield from debug_frames(frames, perception, geometry, config)
+                if show_debug:
+                    geometry = build_geometry(frames, perception, boosts, config)
+                    rendered = list(debug_frames(frames, perception, geometry, config))
+                else:
+                    overlays = process_shot(frames, perception, boosts, config)
+                    rendered = [compose_overlay(overlay, config) for overlay in overlays]
             except Exception as error:  # A bad shot must not end the run.
                 log.warning("Shot %d failed: %s", shot.shot_id, error)
                 notes.append(f"shot {shot.shot_id}: no overlay ({error})")
-                for frame in frames:
-                    yield draw_depth(frame.image, _blank_depth(frame.image))
+                rendered = plain(frames)
+            yield from rendered
 
+    # all_frames is a generator, so frames are rendered and written one shot at a time.
     write_debug_video(all_frames(), output_path, float(config["video"]["processing_fps"]))
     return notes
 
 
 def _blank_depth(image):
+    """Return an all-NaN DepthMap the size of image, drawn as black in the depth panel."""
     import numpy as np
 
     from .schemas import DepthMap
@@ -98,17 +122,16 @@ def debug_frames(frames: list, perception: dict, geometry: list | None = None, c
             )
             if i % 20 == 0:
                 print(i, report.components, round(float(np.degrees(geometry[i].ground.slope_radians)), 1))
+            # Grid opacity follows the confidence score, so untrusted frames fade out.
             image = draw_ground_grid(image, geometry[i], config, overlay_opacity(report, config))
             previous = geometry[i]
         yield draw_depth(image, perception["depth"][i])
 
 
-def process_shot(shot, boosts: dict, config: dict) -> list:
+def process_shot(frames: list, perception: dict, boosts: dict, config: dict) -> list:
     """Turn one continuous shot into a list of OverlayFrame objects.
 
-    Pseudocode:
-        frames = load the shot's normalized frames
-        perception = run_perception(frames, boosts, config)
+    Pseudocode for the finished version:
         geometry = build_geometry(frames, perception, boosts, config)
         terrain = map_terrain(frames, perception, geometry, config)          # Milestone 3
         tracks, trajectories = follow_skiers(frames, geometry, config)      # Milestone 4
@@ -120,10 +143,25 @@ def process_shot(shot, boosts: dict, config: dict) -> list:
             add an OverlayFrame with that frame's grid, difficulty, active tracks,
                 predictions, hazards and detour
 
-    Build it up one milestone at a time: each new layer is optional, so the
-    output keeps working while later layers are still empty.
+    Built up one milestone at a time: each new layer is optional, so the
+    output keeps working while later layers are still empty. Milestone 3
+    fills in the terrain only.
     """
-    raise NotImplementedError("Build progressively: steps 3.5, 4.5, 5.6, 6.4")
+    geometry = build_geometry(frames, perception, boosts, config)
+    terrain = map_terrain(frames, perception, geometry, config)
+
+    overlays = []
+    for i, frame in enumerate(frames):
+        report = score_frame(
+            perception["masks"][i], geometry[i], geometry[i - 1] if i else None, config,
+            perception["gravity"][i].confidence,
+        )
+        grid, difficulty = terrain[i]
+        overlays.append(OverlayFrame(
+            frame=frame, geometry=geometry[i], scene_mask=perception["masks"][i],
+            grid=grid, difficulty=difficulty, confidence=report,
+        ))
+    return overlays
 
 
 def map_terrain(frames: list, perception: dict, geometry: list, config: dict) -> list:
@@ -132,19 +170,32 @@ def map_terrain(frames: list, perception: dict, geometry: list, config: dict) ->
     Other skiers are not obstacles here: they move, so Milestone 6 handles
     them using predictions. The snow they hide stays uncolored until seen.
 
-    Pseudocode:
-        results = empty list
-        previous = None
-        for each frame:
-            grid = build_local_grid(mask, geometry, config)
-            add local slopes and roughness with fit_local_slopes
-            difficulty = rate_beginner_difficulty(grid, config)
-            difficulty = smooth_difficulty_in_time(previous, difficulty, config)
-            results.append((grid, difficulty))
-            previous = difficulty
-        return results
+    Snow points for the local slopes use more of the image than the ground
+    plane fit does (point_skip_top_fraction, no depth limit), because the
+    grid reaches further ahead. Points are scaled to meters and moved into
+    the ground frame.
     """
-    raise NotImplementedError("Step 3.5")
+    settings = config["terrain"]
+    sample_count = int(settings.get("point_sample_count", 20000))
+    skip_top = float(settings.get("point_skip_top_fraction", 0.3))
+
+    results = []
+    previous_grid = previous = None
+    for i in range(len(frames)):
+        grid = build_local_grid(perception["masks"][i], geometry[i], config)
+        points_camera = depth_to_points(
+            perception["depth"][i], perception["masks"][i], perception["intrinsics"], sample_count,
+            seed=i, max_depth_m=np.inf, skip_top_fraction=skip_top,
+        )
+        # Depth points are in model units; multiplying by scale converts them to meters before moving them into the ground frame.
+        points_ground = camera_to_ground(points_camera * geometry[i].scale, geometry[i].pose)
+        grid.cell_slope_radians, grid.cell_roughness_m = fit_local_slopes(points_ground, grid, config)
+        difficulty = rate_beginner_difficulty(grid, config)
+        # The previous frame's grid and rating are carried forward to reduce flicker.
+        difficulty = smooth_difficulty_in_time(previous_grid, previous, grid, difficulty, config)
+        results.append((grid, difficulty))
+        previous_grid, previous = grid, difficulty
+    return results
 
 
 def predict_skiers(trajectories: list, frames: list, config: dict) -> dict:
@@ -203,16 +254,24 @@ def run_perception(frames: list, boosts: dict, config: dict, models: dict, cache
     cache_id names the shot in the cache, for example "clip1-shot0".
     """
     cache_dir = config.get("cache_dir", "data/cache")
-    settings = {"models": config["models"], "video": config["video"], "frames": [f.index for f in frames]}
+    # Settings shared by every stage: frame size and rate, and which frames were sampled.
+    shared = {"video": config["video"], "frames": [f.index for f in frames]}
 
-    def run(stage, name):
+    def run(stage, name, model_setting):
+        """Run one model over every frame, reusing the cached result when settings match.
+
+        Each stage's key holds only its own model setting, so changing one model
+        reruns only that stage.
+        """
         model = models[name]
+        settings = {**shared, "model": config["models"].get(model_setting)}
         return cached_stage(cache_dir, cache_id, stage, settings, lambda: [model.predict(f) for f in frames])
 
-    masks = mark_own_body(run("segmentation", "segmenter"))
-    depth = run("depth", "depth")
-    raw_calibration = run("calibration", "calibrator")
+    masks = mark_own_body(run("segmentation", "segmenter", "segmentation"))
+    depth = run("depth", "depth", "depth")
+    raw_calibration = run("calibration", "calibrator", "calibration")
 
+    # Each raw calibration is an (intrinsics, gravity) pair; one lens estimate is shared by the whole shot.
     intrinsics = combine_intrinsics([k for k, _ in raw_calibration])
     if boosts.get("imu_gravity") is not None:
         gravity = boosts["imu_gravity"]
@@ -241,9 +300,11 @@ def build_geometry(frames: list, perception: dict, boosts: dict, config: dict) -
     if planes[0] is None:
         raise ValueError("no usable ground plane in this shot")
 
+    # One scale factor (meters per model unit) for the whole shot.
     scale = combine_scale([scale_from_camera_height(planes, config)], config)
 
     steps = []
+    # Motion between each consecutive pair of frames, so steps has len(frames) - 1 entries.
     for i in range(1, len(frames)):
         matches = track_static_points(frames[i - 1], frames[i], perception["masks"][i - 1])
         steps.append(estimate_step_motion(matches, perception["depth"][i - 1], intrinsics))

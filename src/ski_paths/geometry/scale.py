@@ -18,6 +18,7 @@ def scale_from_camera_height(planes: list, config: dict) -> float | None:
     heights = [abs(p.offset) for p in planes if p is not None and abs(p.offset) > 1e-6]
     if not heights:
         return None
+    # Median across frames resists a few bad plane fits. The result is in model units.
     measured = float(np.median(heights))
     # Optional boost: a known mount height beats the typical guess.
     known = (config.get("boosts") or {}).get("known_mount_height_m")
@@ -49,6 +50,7 @@ def combine_scale(candidates: list, config: dict) -> float:
     (trust the metric depth model as it is).
     """
     low, high = PLAUSIBLE_SCALE
+    # Median of the remaining candidates, again for robustness.
     usable = [c for c in candidates if c is not None and low <= c <= high]
     if not usable:
         return 1.0

@@ -13,6 +13,7 @@ def probe_video(path: str) -> VideoInfo:
     if not capture.isOpened():
         raise FileNotFoundError(f"Could not open video: {path}")
     try:
+        # These come from the container header, so they are cheap but can be wrong.
         width = int(capture.get(cv2.CAP_PROP_FRAME_WIDTH))
         height = int(capture.get(cv2.CAP_PROP_FRAME_HEIGHT))
         fps = float(capture.get(cv2.CAP_PROP_FPS))
@@ -20,6 +21,7 @@ def probe_video(path: str) -> VideoInfo:
     finally:
         capture.release()
 
+    # Reject files OpenCV opened but could not decode properly.
     if width <= 0 or height <= 0:
         raise ValueError(f"Video has no usable frame size: {path}")
     if not (0 < fps < 1000):
@@ -31,6 +33,7 @@ def probe_video(path: str) -> VideoInfo:
 
 def _resize_to_width(image, width: int):
     """Resize an image to a target width, preserving its shape."""
+    # Images are NumPy arrays shaped height x width x channels.
     height, current_width = image.shape[:2]
     if current_width == width:
         return image
@@ -47,6 +50,7 @@ def iter_frames(path: str, config: dict, start_frame: int = 0, end_frame: int | 
     processing_fps keeps every frame. end_frame is exclusive.
     """
     info = probe_video(path)
+    # Never ask for more frames per second than the video actually has.
     target_fps = min(float(config["video"]["processing_fps"]), info.fps)
     width = int(config["video"]["processing_width"])
     keep_interval_s = 1.0 / target_fps
@@ -57,6 +61,7 @@ def iter_frames(path: str, config: dict, start_frame: int = 0, end_frame: int | 
             # Seeking can be imprecise with some codecs. Good enough for now.
             capture.set(cv2.CAP_PROP_POS_FRAMES, start_frame)
 
+        # index counts source frames; next_keep_time_s is the time of the next frame to keep.
         index = start_frame
         next_keep_time_s = start_frame / info.fps
         while end_frame is None or index < end_frame:
@@ -66,6 +71,7 @@ def iter_frames(path: str, config: dict, start_frame: int = 0, end_frame: int | 
             time_s = index / info.fps
             # The small tolerance stops rounding errors from skipping a frame.
             if time_s + 1e-9 >= next_keep_time_s:
+                # OpenCV decodes as BGR (blue, green, red); the models expect RGB.
                 image_rgb = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2RGB)
                 image = _resize_to_width(image_rgb, width)
                 yield Frame(index=index, time_s=time_s, image=image)

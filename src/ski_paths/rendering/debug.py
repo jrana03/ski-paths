@@ -27,6 +27,7 @@ def draw_scene_mask(image, scene_mask, alpha: float = 0.5):
     if labels.shape != image.shape[:2]:
         raise ValueError(f"Mask shape {labels.shape} does not match image {image.shape[:2]}")
 
+    # Paint a solid color image plus a boolean mask of which pixels have a class color.
     color_layer = np.zeros_like(image)
     tinted = np.zeros(labels.shape, dtype=bool)
     for scene_class, color in CLASS_COLORS_RGB.items():
@@ -34,6 +35,7 @@ def draw_scene_mask(image, scene_mask, alpha: float = 0.5):
         color_layer[pixels] = color
         tinted |= pixels
 
+    # Alpha blend in float to avoid uint8 overflow, only where a color was painted.
     blended = image.astype(np.float32)
     blended[tinted] = (1 - alpha) * blended[tinted] + alpha * color_layer[tinted]
     return blended.round().astype(np.uint8)
@@ -51,8 +53,10 @@ def draw_depth(image, depth_map):
         # Percentiles stop a few extreme values from washing out the picture.
         near, far = np.percentile(depth[valid], [2, 98])
         scaled = np.where(valid, (depth - near) / max(far - near, 1e-6), 1.0)
+        # Invert so near (small depth) maps to 255, which TURBO shows as warm red.
         normalized = (255 * (1 - np.clip(scaled, 0, 1))).astype(np.uint8)
 
+    # applyColorMap turns an 8-bit grayscale image into a BGR false-color image.
     colored_bgr = cv2.applyColorMap(normalized, cv2.COLORMAP_TURBO)
     colored = cv2.cvtColor(colored_bgr, cv2.COLOR_BGR2RGB)
     colored[~valid] = 0
@@ -72,6 +76,7 @@ def draw_gravity(image, gravity, intrinsics, color=(255, 255, 0)):
     height, width = out.shape[:2]
     g = np.asarray(gravity.direction_camera, dtype=np.float64)
     K = np.array([[intrinsics.fx, 0, intrinsics.cx], [0, intrinsics.fy, intrinsics.cy], [0, 0, 1.0]])
+    # Horizon line coefficients (a, b, c) = K^-T g, from the docstring formula.
     a, b, c = np.linalg.inv(K).T @ g
 
     if abs(b) > 1e-9:  # Not a vertical line: solve for v at the left and right edges.
@@ -81,6 +86,7 @@ def draw_gravity(image, gravity, intrinsics, color=(255, 255, 0)):
 
     # Down arrow: from the image center toward the projected gravity direction.
     center = np.array([width / 2, height / 2])
+    # Direction gravity points in the image: its x, y parts scaled by the focal lengths.
     step = np.array([intrinsics.fx * g[0], intrinsics.fy * g[1]])
     if np.linalg.norm(step) > 1e-9:
         tip = center + step / np.linalg.norm(step) * 0.15 * height
@@ -105,6 +111,7 @@ def draw_ground_grid(image, geometry, config: dict, opacity: float = 1.0,
         return image
     spacing = float(config["geometry"].get("grid_spacing_m", 5.0))
     height, width = image.shape[:2]
+    # Snap the grid center to a multiple of spacing so lines stay fixed on the snow as the camera moves.
     center = np.round(geometry.pose.translation[:2] / spacing) * spacing
     offsets = np.arange(-half_size_m, half_size_m + spacing, spacing)
     samples = np.linspace(-half_size_m, half_size_m, 120)
@@ -118,6 +125,7 @@ def draw_ground_grid(image, geometry, config: dict, opacity: float = 1.0,
                 points = np.stack([np.full_like(samples, center[0] + line_offset), center[1] + samples], axis=1)
             points_ground = np.column_stack([points, np.zeros(len(points))])
             pixels, valid = camera_to_pixel(ground_to_camera(points_ground, geometry.pose), geometry.intrinsics)
+            # Drop points that project absurdly far out, which happens just in front of the camera.
             on_screen = valid & (np.abs(pixels[:, 0]) < 4 * width) & (np.abs(pixels[:, 1]) < 4 * height)
             for a in range(len(pixels) - 1):
                 if on_screen[a] and on_screen[a + 1]:
@@ -143,12 +151,14 @@ def write_debug_video(frames, output_path: str, fps: float) -> int:
             if writer is None:
                 height, width = image.shape[:2]
                 frame_size = (width, height)
+                # FourCC (four-character code) picks the codec; mp4v writes a basic MPEG-4 file.
                 fourcc = cv2.VideoWriter_fourcc(*"mp4v")
                 writer = cv2.VideoWriter(str(output_path), fourcc, fps, frame_size)
                 if not writer.isOpened():
                     raise RuntimeError(f"Could not open video writer for {output_path}")
             if image.shape[:2] != (height, width):
                 raise ValueError("Every frame must be the same size")
+            # OpenCV writes BGR, so convert from the project's RGB.
             writer.write(cv2.cvtColor(image, cv2.COLOR_RGB2BGR))
             written += 1
     finally:

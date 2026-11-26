@@ -11,6 +11,7 @@ shots:
 models:
   segmentation: "facebook/mask2former-swin-small-coco-panoptic"  # COCO panoptic has a snow class
   depth: "depth-anything/Depth-Anything-V2-Metric-Outdoor-Small-hf"
+  calibration: "simple_radial"  # GeoCalib lens model: "simple_radial" estimates wide-lens distortion, "pinhole" assumes none
   detector: "TODO: choose in step 4.1"
   predictor_checkpoint: "models/predictor.pt"
 
@@ -19,6 +20,8 @@ geometry:
   ransac_inlier_meters: 0.15
   ground_sample_count: 3000   # Snow pixels sampled per frame for the plane fit
   ground_max_depth_m: 25.0    # Only snow closer than this is used for the plane fit
+  max_ground_tilt_deg: 45.0   # Steeper fitted planes are rejected as mistakes
+  min_downhill_forward: -0.3  # Reject planes whose downhill points back at the camera (1 ahead, 0 sideways, -1 behind)
   grid_spacing_m: 5.0         # Debug grid square size
   typical_camera_height_m: 1.5  # Helmet or chest mount above the snow
   typical_skier_height_m: 1.6   # Allows for an athletic crouch
@@ -38,6 +41,10 @@ terrain:
   grid_width_m: 30.0
   cell_size_m: 0.5
   slope_smoothing_m: 2.0        # Area averaged when calculating each cell's slope
+  min_points_per_cell: 12       # Fewer snow points than this: slope unknown, cell unseen
+  point_sample_count: 20000     # Snow pixels turned into 3D points per frame for local slopes
+  point_skip_top_fraction: 0.3  # Ignore the top of the image (mostly far away or sky)
+  easier_after_frames: 3        # A cell must look easier this many frames in a row to change color
   beginner_slope_bands_deg:     # Upper slope limit for each layer
     green: 10.0                 # Comfortable
     yellow: 15.0                # Manageable with care

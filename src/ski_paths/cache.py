@@ -14,6 +14,7 @@ from pathlib import Path
 
 def cache_key(video_id: str, stage_name: str, settings: dict) -> str:
     """A short hash that changes whenever anything affecting the result changes."""
+    # sort_keys makes the JSON identical for equal dicts; default=str handles non-JSON values such as paths.
     payload = json.dumps({"video": video_id, "stage": stage_name, "settings": settings}, sort_keys=True, default=str)
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
 
@@ -21,6 +22,7 @@ def cache_key(video_id: str, stage_name: str, settings: dict) -> str:
 def cached_stage(cache_dir: str, video_id: str, stage_name: str, settings: dict, compute):
     """Return a saved result if one exists, otherwise compute and save it."""
     key = cache_key(video_id, stage_name, settings)
+    # One folder per video, one pickle file per stage and settings hash.
     path = Path(cache_dir) / video_id / f"{stage_name}-{key}.pkl"
     if path.exists():
         with open(path, "rb") as file:

@@ -64,3 +64,30 @@ def test_ground_and_camera_transforms_are_inverses():
     pose = CameraPose(rotation=rotation, translation=np.array([1.0, 2.0, 1.5]))
     points = np.array([[0.5, -1.0, 3.0], [2.0, 0.0, 0.0]])
     assert np.allclose(ground_to_camera(camera_to_ground(points, pose), pose), points)
+
+
+# ----- Lens distortion --------------------------------------------------------------
+
+WIDE = CameraIntrinsics(fx=500.0, fy=500.0, cx=640.0, cy=360.0, distortion=np.array([-0.15]))
+
+
+def test_distorted_round_trip():
+    """point -> distorted pixel -> ray must still point at the point, including near the edges."""
+    points = np.array([[0.0, 0.0, 5.0], [3.0, 1.0, 5.0], [-4.0, -2.0, 5.0]])
+    pixels, valid = camera_to_pixel(points, WIDE)
+    assert valid.all()
+    rays = pixel_to_ray(pixels, WIDE)
+    assert np.allclose(rays, points / np.linalg.norm(points, axis=1, keepdims=True), atol=1e-6)
+
+
+def test_barrel_distortion_pulls_edges_inward():
+    """A wide lens (k1 < 0) draws an off-center point closer to the image center than a pinhole would."""
+    point = np.array([[3.0, 0.0, 5.0]])
+    pinhole = CameraIntrinsics(fx=500.0, fy=500.0, cx=640.0, cy=360.0)
+    u_pinhole = camera_to_pixel(point, pinhole)[0][0, 0]
+    u_wide = camera_to_pixel(point, WIDE)[0][0, 0]
+    assert 640 < u_wide < u_pinhole
+
+
+def test_center_pixel_is_unaffected_by_distortion():
+    assert np.allclose(pixel_to_ray([[640.0, 360.0]], WIDE)[0], [0, 0, 1])

@@ -68,9 +68,16 @@ def test_snow_rising_ahead_is_rejected():
 
 
 def test_too_steep_is_rejected_even_after_refit(config):
-    """Every point lies on a 40 degree slope, so the refit cannot escape the 30 degree limit."""
+    """Every point lies on a 50 degree slope, so the refit cannot escape the 45 degree limit."""
     rng = np.random.default_rng(1)
-    normal, offset = tilted_plane(40)
+    normal, offset = tilted_plane(50)
     points = sample_plane(normal, offset, 500, rng)
     config = {**config, "geometry": {"ransac_iterations": 100, "ransac_inlier_meters": 0.15}}
     assert fit_ground_plane(points, GravityEstimate(GRAVITY_LEVEL, 1.0), config) is None
+
+
+def test_crossing_a_steep_slope_is_plausible():
+    """A 35 degree slope falling away to the right (the skier is traversing) must be accepted."""
+    s = np.radians(35)
+    normal = np.array([np.sin(s), -np.cos(s), 0.0])  # Leans right, toward downhill
+    assert plausible_ground(normal, GRAVITY_LEVEL)

@@ -125,27 +125,27 @@ This is the hardest conceptual milestone and the one that decides how convincing
 
 The first shareable result: the snow ahead colored by difficulty. Write the terrain tests first, because they use synthetic grids and need no video.
 
-- [ ] **3.1 Bird's-eye grid** (`terrain/grid.py`)
+- [x] **3.1 Bird's-eye grid** (`terrain/grid.py`)
   - **Learn:** occupancy grids; distance transforms.
   - **Build:** `build_local_grid`.
   - **Done when:** a top-down debug picture matches the trees and open snow in the frame, and unseen ground is marked unseen.
 
-- [ ] **3.2 Local slope and roughness** (`geometry/ground.py`)
+- [x] **3.2 Local slope and roughness** (`geometry/ground.py`)
   - **Learn:** local plane fitting; slope from a surface normal; roughness as spread around a plane.
   - **Build:** `fit_local_slopes`.
   - **Done when:** on a synthetic two-slope surface, each half gets its own slope, and real clips give plausible values. Note how noisy far cells are.
 
-- [ ] **3.3 Difficulty rules** (`terrain/difficulty.py`, `tests/test_terrain.py`)
+- [x] **3.3 Difficulty rules** (`terrain/difficulty.py`, `tests/test_terrain.py`)
   - **Learn:** rule-based classification; why unknown must never look safe.
   - **Build:** `rate_beginner_difficulty` and the terrain tests.
   - **Done when:** the tests pass, and you can explain every color in a frame from its slope, roughness and obstacle distance.
 
-- [ ] **3.4 Steady colors** (`terrain/difficulty.py`)
+- [x] **3.4 Steady colors** (`terrain/difficulty.py`)
   - **Learn:** temporal smoothing on a moving map; why caution should change faster than reassurance.
   - **Build:** `smooth_difficulty_in_time`.
   - **Done when:** colors stop flickering, and a newly seen hazard still turns red immediately.
 
-- [ ] **3.5 Draw the colors** (`rendering/terrain.py`, `rendering/hud.py`, `pipeline.py`)
+- [x] **3.5 Draw the colors** (`rendering/terrain.py`, `rendering/hud.py`, `pipeline.py`)
   - **Learn:** projecting polygons; occlusion masks.
   - **Build:** `draw_difficulty_layers`, `draw_difficulty_legend`, `map_terrain`, the terrain part of `compose_overlay`, and a first `process_shot`.
   - **Done when:** **Checkpoint:** the colors sit on the snow in steady layers, gentle runs look mostly green, and steep or tree-lined areas look red. Save the video: it's your first shareable result.

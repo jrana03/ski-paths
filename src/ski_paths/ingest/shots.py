@@ -17,6 +17,8 @@ def split_into_shots(path: str, config: dict) -> list[Shot]:
     threshold = float(config["shots"]["detector_threshold"])
     min_shot_seconds = float(config["shots"]["min_shot_seconds"])
 
+    # ContentDetector flags a cut when the colour/brightness change between
+    # consecutive frames exceeds the threshold. Returns (start, end) timecode pairs.
     scenes = detect(str(path), ContentDetector(threshold=threshold))
 
     if not scenes:
@@ -30,6 +32,7 @@ def split_into_shots(path: str, config: dict) -> list[Shot]:
 
     shots = []
     for shot_id, (start_frame, end_frame) in enumerate(frame_ranges):
+        # Shots shorter than min_shot_seconds are kept for coverage but marked unusable.
         duration_s = (end_frame - start_frame) / info.fps
         shots.append(
             Shot(

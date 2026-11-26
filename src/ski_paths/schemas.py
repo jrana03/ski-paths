@@ -179,9 +179,15 @@ class MotionPrediction:
 
 @dataclass
 class TerrainGrid:
-    """A local bird's-eye map of the slope ahead of the skier."""
+    """A local bird's-eye map of the slope ahead of the skier.
 
-    origin_xy_m: "np.ndarray"  # Ground-frame position of cell (0, 0)
+    Rows run forward (the way the camera faces), columns run to the right.
+    Cell (r, c) is centered at origin + r * cell_size * forward + c * cell_size * right,
+    where right = (forward_y, -forward_x) in the ground frame.
+    """
+
+    origin_xy_m: "np.ndarray"  # Ground-frame center of cell (0, 0)
+    forward_xy: "np.ndarray"  # Ground-frame unit 2-vector along the rows
     cell_size_m: float
     static_obstacle: "np.ndarray"  # rows x cols boolean: tree, rock or fence
     observed: "np.ndarray"  # rows x cols boolean: did the camera see this cell?
@@ -199,6 +205,8 @@ class TerrainDifficulty:
 
     levels: "np.ndarray"  # rows x cols integers from DifficultyLevel
     reasons: dict[str, "np.ndarray"] = field(default_factory=dict)  # For debugging
+    # Step 3.4: frames in a row each cell has looked easier than it is shown
+    easier_streak: Optional["np.ndarray"] = None  # rows x cols integers
 
 
 # ----- Avoidance ----------------------------------------------------------------
@@ -252,6 +260,7 @@ class OverlayFrame:
 
     frame: Frame
     geometry: Optional[GeometryFrame]
+    scene_mask: Optional[SceneMask] = None  # Keeps colors off trees, people and the skier's own body
     grid: Optional[TerrainGrid] = None
     difficulty: Optional[TerrainDifficulty] = None
     active_tracks: list[Track] = field(default_factory=list)
