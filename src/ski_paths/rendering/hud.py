@@ -44,15 +44,98 @@ def draw_skiers(image, tracks: list, frame_index: int, opacity: float):
     return cv2.addWeighted(overlay, opacity, image, 1 - opacity, 0)
 
 
-def draw_predictions(image, predictions: list, geometry, opacity: float):
+def ellipse_points(mean, covariance, level: float, count: int = 36):
+    """count points (count x 2) on the level-probability ellipse of a 2D Gaussian.
+
+    The covariance's eigenvectors are the ellipse's axes and the square roots
+    of its eigenvalues are the spread along each axis. Scaling by
+    sqrt(-2 ln(1 - level)) (the chi-squared quantile from
+    evaluation/prediction_metrics.py) gives the region that holds level of the probability.
+    """
+    import numpy as np
+
+    values, vectors = np.linalg.eigh(np.asarray(covariance, dtype=np.float64))
+    radius = np.sqrt(-2.0 * np.log(1.0 - level))
+    angles = np.linspace(0, 2 * np.pi, count, endpoint=False)
+    circle = np.stack([np.cos(angles), np.sin(angles)], axis=1)  # unit circle, count x 2
+    # Stretch the unit circle along each axis, then turn it to the axes' directions.
+    return np.asarray(mean) + (circle * radius * np.sqrt(np.maximum(values, 0.0))) @ vectors.T
+
+
+def draw_predictions(image, predictions: list, geometry, opacity: float, level: float = 0.9,
+                     ellipse_seconds=(1.0, 2.0, 3.0)):
     """Draw each skier's predicted route on the snow, widening with uncertainty. Step 5.6.
 
-    Pseudocode:
-        for each prediction:
-            project means and uncertainty ellipses into the image
-            draw a fading trail, ending in a small arrowhead
+    Predictions are ground-frame meters on the snow (z = 0), projected into
+    the image the same way as the Milestone 2 grid. Each route is:
+    - a trail from near to far that fades out, because later points are less certain,
+    - uncertainty ellipses at ellipse_seconds ahead (level-probability regions),
+      which grow with time: the skier could be anywhere inside,
+    - an arrowhead at the end, showing direction.
+    Uses the skier's track color, so route and brackets match.
+
+    Everything is drawn onto one layer plus a per-pixel strength ("alpha")
+    mask, then blended once: cheaper than blending each line separately.
     """
-    raise NotImplementedError("Step 5.6")
+    import cv2
+    import numpy as np
+
+    from ..geometry.projection import camera_to_pixel, ground_to_camera
+
+    if opacity <= 0 or not predictions or geometry is None:
+        return image
+    height, width = image.shape[:2]
+    thickness = max(2, height // 360)
+    layer = image.copy()
+    alpha = np.zeros((height, width), np.float32)
+
+    def to_pixels(points_xy):
+        """Ground points N x 2 -> (pixels N x 2 int, usable N): in front of the camera and roughly on screen."""
+        points = np.column_stack([points_xy, np.zeros(len(points_xy))])
+        pixels, valid = camera_to_pixel(ground_to_camera(points, geometry.pose), geometry.intrinsics)
+        usable = valid & (np.abs(pixels[:, 0]) < 4 * width) & (np.abs(pixels[:, 1]) < 4 * height)
+        return np.round(np.nan_to_num(pixels)).astype(np.int32), usable
+
+    def stroke(draw, strength):
+        """Run a cv2 drawing call on the color layer and, with the same shape, on the alpha mask."""
+        draw(layer, color)
+        draw(alpha, float(strength))
+
+    for prediction in predictions:
+        color = TRACK_COLORS_RGB[prediction.track_id % len(TRACK_COLORS_RGB)]
+        steps = len(prediction.mean_xy_m)
+        pixels, usable = to_pixels(prediction.mean_xy_m)
+        # Fade from 0.9 near the skier to 0.3 at the end of the route.
+        strengths = np.linspace(0.9, 0.3, steps)
+        for k in range(steps - 1):
+            if usable[k] and usable[k + 1]:
+                p, q = tuple(int(v) for v in pixels[k]), tuple(int(v) for v in pixels[k + 1])
+                stroke(lambda img, c, p=p, q=q: cv2.line(img, p, q, c, thickness, cv2.LINE_AA), strengths[k])
+
+        # Uncertainty ellipses, drawn only if the whole outline is in front of the camera.
+        elapsed = prediction.times_s - prediction.times_s[0] + (prediction.times_s[1] - prediction.times_s[0])
+        for seconds in ellipse_seconds:
+            k = int(np.argmin(np.abs(elapsed - seconds)))
+            outline, ok = to_pixels(ellipse_points(prediction.mean_xy_m[k], prediction.covariance_xy[k], level))
+            if ok.all():
+                stroke(lambda img, c, o=outline: cv2.polylines(img, [o.reshape(-1, 1, 2)], True, c,
+                                                                max(1, thickness - 1), cv2.LINE_AA),
+                       strengths[k] * 0.8)
+
+        # Arrowhead: aim from a few steps back (far points are close together on screen),
+        # with a tip about 4 line widths long. OpenCV gives tip length as a fraction (0-1] of the line.
+        back = max(0, steps - 4)
+        if steps >= 2 and usable[-1] and usable[back]:
+            p, q = tuple(int(v) for v in pixels[back]), tuple(int(v) for v in pixels[-1])
+            length = float(np.hypot(q[0] - p[0], q[1] - p[1]))
+            if length >= 2:
+                tip = min(1.0, 4 * thickness / length)
+                stroke(lambda img, c, p=p, q=q, tip=tip: cv2.arrowedLine(img, p, q, c, thickness, cv2.LINE_AA,
+                                                                          tipLength=tip),
+                       strengths[-1] + 0.2)
+
+    weight = (alpha * opacity)[..., None]  # height x width x 1, so it broadcasts over the 3 color channels
+    return (image * (1 - weight) + layer * weight).round().astype(np.uint8)
 
 
 def draw_detour_arrow(image, detour, geometry, scene_mask, opacity: float):
@@ -100,7 +183,11 @@ def compose_overlay(overlay_frame, config: dict):
     if overlay_frame.active_tracks:
         image = draw_skiers(image, overlay_frame.active_tracks, overlay_frame.frame.index, 1.0)
     if opacity > 0 and overlay_frame.predictions:
-        image = draw_predictions(image, overlay_frame.predictions, overlay_frame.geometry, opacity)
+        prediction = config.get("prediction", {})
+        image = draw_predictions(
+            image, overlay_frame.predictions, overlay_frame.geometry, opacity,
+            float(prediction.get("coverage_level", 0.9)), prediction.get("ellipse_seconds", (1.0, 2.0, 3.0)),
+        )
     if opacity > 0 and overlay_frame.detour is not None:
         image = draw_detour_arrow(image, overlay_frame.detour, overlay_frame.geometry, overlay_frame.scene_mask, opacity)
 

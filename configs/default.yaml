@@ -52,6 +52,27 @@ prediction:
   observed_seconds: 2.0
   future_seconds: 3.0
   update_hz: 5                # How often predictions are refreshed while rendering
+  window_stride_steps: 1      # Start a training window at every sample (windows overlap)
+  validation_fraction: 0.3    # Share of videos held out when --val-videos is not given
+  seed: 0                     # Fixes the split, initial weights and batch order
+  baseline_velocity_steps: 3  # Constant velocity averages over the last 3 steps (0.6 s)
+  baseline_sigma_m: 0.3       # Baseline uncertainty at the first future step...
+  baseline_sigma_growth_mps: 0.8  # ...growing by this many meters per second ahead
+  coverage_level: 0.9         # Calibration check and drawn ellipses: 90% regions
+  turning_threshold_deg: 20   # Windows that turn more than this count as "turning" in the results
+  ellipse_seconds: [1.0, 2.0, 3.0]  # Where along the route to draw uncertainty ellipses
+  model:                      # TrajectoryTransformer size. Small on purpose: the dataset is small
+    width: 32
+    heads: 4
+    layers: 2
+    dropout: 0.1
+  training:
+    batch_size: 32
+    learning_rate: 0.001
+    weight_decay: 0.0001
+    max_epochs: 300
+    patience: 30              # Early stopping: epochs without a better validation ADE
+    overfit_steps: 300        # Steps for the tiny-batch memorization check
 
 # The snow ahead, colored by how difficult it is for a beginner. Milestone 3.
 terrain:

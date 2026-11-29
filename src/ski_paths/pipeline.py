@@ -147,11 +147,14 @@ def process_shot(frames: list, perception: dict, boosts: dict, config: dict) -> 
 
     Built up one milestone at a time: each new layer is optional, so the
     output keeps working while later layers are still empty. Milestone 3
-    filled in the terrain; Milestone 4 adds the tracked skiers.
+    filled in the terrain; Milestone 4 adds the tracked skiers;
+    Milestone 5 adds their predicted routes.
     """
     geometry = build_geometry(frames, perception, boosts, config)
     terrain = map_terrain(frames, perception, geometry, config)
-    tracks, _ = follow_skiers(frames, perception, geometry, config)
+    tracks, trajectories = follow_skiers(frames, perception, geometry, config)
+    # Milestone 5: where each skier is likely to go next (empty when no skiers were tracked).
+    predictions = predict_skiers(trajectories, frames, config) if trajectories else {}
 
     overlays = []
     for i, frame in enumerate(frames):
@@ -165,6 +168,7 @@ def process_shot(frames: list, perception: dict, boosts: dict, config: dict) -> 
         overlays.append(OverlayFrame(
             frame=frame, geometry=geometry[i], scene_mask=perception["masks"][i],
             grid=grid, difficulty=difficulty, active_tracks=active, confidence=report,
+            predictions=predictions.get(frame.index, []),
         ))
     return overlays
 
@@ -204,16 +208,54 @@ def map_terrain(frames: list, perception: dict, geometry: list, config: dict) ->
 
 
 def predict_skiers(trajectories: list, frames: list, config: dict) -> dict:
-    """Return {frame index: list of MotionPrediction} at prediction.update_hz. Milestone 5.
+    """Return {frame index: list of MotionPrediction}, refreshed at prediction.update_hz. Step 5.6.
 
-    Pseudocode:
-        predictor = LearnedPredictor if a checkpoint exists, else ConstantVelocityPredictor
-        for each update time:
-            for each trajectory with enough observed history at that time:
-                predict its next future_seconds
-        frames between updates reuse the latest predictions
+    The trained transformer is used when its checkpoint exists, otherwise the
+    constant-velocity baseline, so the overlay works before step 5.4 too.
+
+    At each update time t, every trajectory is cut off at t (only what had
+    been seen by then) and predicted forward, if it has a full observed window
+    and the skier was seen within the last sample. Frames between updates
+    reuse the latest predictions, like a real-time system would.
+
+    Known shortcut: trajectories were smoothed over the whole shot (step 4.4),
+    so the last point before t has been averaged with up to
+    smoothing_seconds / 2 of samples after t. Fine for an offline video; a
+    live system would smooth with past samples only.
     """
-    raise NotImplementedError("Step 5.6")
+    from pathlib import Path
+
+    from .prediction.baseline import ConstantVelocityPredictor, steps_for
+    from .schemas import GroundTrajectory
+
+    settings = config["prediction"]
+    checkpoint = config["models"].get("predictor_checkpoint")
+    if checkpoint and Path(checkpoint).exists():
+        from .prediction.model import LearnedPredictor
+
+        predictor = LearnedPredictor(config, checkpoint)
+    else:
+        predictor = ConstantVelocityPredictor(config)
+    sample_hz = float(settings["sample_hz"])
+    past_steps = steps_for(float(settings["observed_seconds"]), sample_hz)
+    update_interval = 1.0 / float(settings.get("update_hz", 5))
+    # A skier whose latest point is older than this has left view (or is hidden): no prediction.
+    max_age = 1.0 / sample_hz + 1e-6
+
+    results, latest, next_update = {}, [], -np.inf
+    for frame in frames:
+        if frame.time_s >= next_update:
+            latest = []
+            for trajectory in trajectories:
+                seen = trajectory.times_s <= frame.time_s + 1e-6
+                if seen.sum() < past_steps or frame.time_s - trajectory.times_s[seen][-1] > max_age:
+                    continue
+                # Only what had been observed up to now: the predictor must not see the future.
+                history = GroundTrajectory(trajectory.track_id, trajectory.times_s[seen], trajectory.xy_m[seen])
+                latest.append(predictor.predict(history))
+            next_update = frame.time_s + update_interval - 1e-6
+        results[frame.index] = latest
+    return results
 
 
 def find_detours(frames: list, geometry: list, terrain: list, predictions: dict, config: dict) -> dict:

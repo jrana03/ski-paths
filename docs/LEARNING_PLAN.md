@@ -189,30 +189,39 @@ The first shareable result: the snow ahead colored by difficulty. Write the terr
 
 ## Milestone 5: Predict where skiers go
 
-- [ ] **5.1 Baseline and metrics** (`prediction/baseline.py`, `evaluation/prediction_metrics.py`)
+- [x] **5.1 Baseline and metrics** (`prediction/baseline.py`, `evaluation/prediction_metrics.py`)
   - **Learn:** why every model needs a baseline; ADE and FDE.
   - **Build:** `ConstantVelocityPredictor`, `average_displacement_error`, `final_displacement_error`, and related tests.
   - **Done when:** you have baseline scores on validation data.
 
-- [ ] **5.2 Dataset** (`prediction/dataset.py`)
+- [x] **5.2 Dataset** (`prediction/dataset.py`)
   - **Learn:** sliding windows; normalization; leakage; PyTorch `Dataset` and `DataLoader`.
   - **Build:** every function in the file and related tests.
   - **Done when:** tests pass and plotted normalized windows look right.
 
-- [ ] **5.3 Model** (`prediction/model.py`)
+- [x] **5.3 Model** (`prediction/model.py`)
   - **Learn:** attention; transformer encoders; positional encoding. Start with the original transformer paper and an annotated walkthrough.
   - **Build:** `TrajectoryTransformer`.
   - **Done when:** a random input batch produces outputs of the expected shape.
 
-- [ ] **5.4 Train** (`prediction/train.py`, `scripts/train_predictor.py`)
+- [x] **5.4 Train** (`prediction/train.py`, `scripts/train_predictor.py`)
   - **Learn:** training loops; overfitting; early stopping; Gaussian negative log-likelihood.
   - **Build:** first overfit a tiny batch, then train on the full dataset.
   - **Done when:** training and validation curves are logged and a best checkpoint is saved.
 
-- [ ] **5.5 Compare honestly** (`prediction/model.py`, `evaluation/prediction_metrics.py`)
+- [x] **5.5 Compare honestly** (`prediction/model.py`, `evaluation/prediction_metrics.py`)
   - **Learn:** calibration; error analysis by situation (for example straight running vs. turning).
   - **Build:** `LearnedPredictor`, `uncertainty_coverage`.
   - **Done when:** you have a results table against the baseline. A small or negative gain is still a valid result, so analyze why rather than hiding it.
+  - **Result** (`python scripts/train_predictor.py --val-videos heldout-clip1`; trained on dev-clip5's 91 windows, validated on heldout-clip1's 53):
+
+    | predictor | situation | ADE m | FDE m | 90% coverage |
+    |---|---|---|---|---|
+    | constant velocity | all | 14.03 | 26.61 | 0.25 |
+    | transformer | all | 8.39 | 15.91 | 0.78 |
+    | transformer | straight / turning | 7.39 / 9.23 | 13.69 / 17.75 | 0.96 / 0.63 |
+
+    Read with care: both errors are far too large for real use. Trajectories are noisy (step 4.4), so velocity from the last few points is unreliable and extrapolating it overshoots; the transformer mostly wins by learning to damp that velocity. One training video, and the validation video also picked the best epoch, so the gain is optimistic. Next: more video, and smoother trajectories, before tuning the model.
 
 - [ ] **5.6 Show predicted routes** (`rendering/hud.py`, `pipeline.py`)
   - **Learn:** drawing uncertainty: ellipses and fading trails.
