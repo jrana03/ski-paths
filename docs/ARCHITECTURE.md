@@ -66,7 +66,7 @@ Each layer is optional at render time, so the output keeps working while later l
 | Perception | `perception/` | `SceneMask`, `DepthMap`, `GravityEstimate`, `CameraIntrinsics`, `Detection` | Pre-trained models |
 | Geometry | `geometry/` | `GeometryFrame` | Math on perception outputs |
 | Terrain | `terrain/` | `TerrainGrid`, `TerrainDifficulty` | Projection, local plane fits, rules |
-| Tracking | `tracking/` | `Track`, `GroundTrajectory` | BoT-SORT plus geometry |
+| Tracking | `tracking/` | `Track`, `GroundTrajectory` | Kalman filter, Hungarian matching, camera motion compensation, plus geometry |
 | Prediction | `prediction/` | `MotionPrediction` | Baseline and your trained transformer |
 | Avoidance | `avoidance/` | `TravelCorridor`, `Hazard`, `DetourArrow` | Geometry on the grid and predictions |
 | Confidence | `confidence.py` | `ConfidenceReport` | Rules combining warning signs |
@@ -81,7 +81,6 @@ Each layer is optional at render time, so the output keeps working while later l
 | Distance | Depth Anything V2 (metric, outdoor) | Pre-trained |
 | Gravity and lens | GeoCalib | Pre-trained |
 | Skier detection | YOLO | Pre-trained, fine-tuned |
-| Tracking identity | BoT-SORT's re-identification | Pre-trained |
 | **Movement prediction** | **Your transformer** | **Trained by you** |
 
 Fine-tuning and training happen once during development. Someone running the finished tool only supplies a video.

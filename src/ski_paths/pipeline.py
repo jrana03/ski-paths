@@ -17,7 +17,7 @@ from .perception.segmentation import mark_own_body
 from .confidence import overlay_opacity, score_frame
 from .geometry.camera_motion import estimate_step_motion, integrate_poses, track_static_points
 from .geometry.ground import depth_to_points, fit_ground_plane, smooth_ground
-from .geometry.scale import combine_scale, scale_from_camera_height
+from .geometry.scale import combine_scale, scale_from_camera_height, scale_from_skiers
 from .rendering.debug import draw_depth, draw_gravity, draw_ground_grid, draw_scene_mask, write_debug_video
 from .geometry.ground import fit_local_slopes
 from .geometry.projection import camera_to_ground
@@ -25,6 +25,8 @@ from .rendering.hud import compose_overlay
 from .schemas import GeometryFrame, OverlayFrame
 from .terrain.difficulty import rate_beginner_difficulty, smooth_difficulty_in_time
 from .terrain.grid import build_local_grid
+from .tracking.ground_tracks import tracks_to_ground_trajectories
+from .tracking.tracker import SkierTracker
 import numpy as np
 
 log = logging.getLogger(__name__)
@@ -59,7 +61,7 @@ def run_pipeline(video_path: str, output_path: str, config: dict) -> list:
     shots = split_into_shots(video_path, config)
     boosts: dict = {}
     models = load_perception_models(config)
-    video_id = Path(video_path).stem
+    video_id = video_name(video_path)
     notes = []
 
     show_debug = bool(config.get("rendering", {}).get("show_debug", False))
@@ -145,10 +147,11 @@ def process_shot(frames: list, perception: dict, boosts: dict, config: dict) -> 
 
     Built up one milestone at a time: each new layer is optional, so the
     output keeps working while later layers are still empty. Milestone 3
-    fills in the terrain only.
+    filled in the terrain; Milestone 4 adds the tracked skiers.
     """
     geometry = build_geometry(frames, perception, boosts, config)
     terrain = map_terrain(frames, perception, geometry, config)
+    tracks, _ = follow_skiers(frames, perception, geometry, config)
 
     overlays = []
     for i, frame in enumerate(frames):
@@ -157,9 +160,11 @@ def process_shot(frames: list, perception: dict, boosts: dict, config: dict) -> 
             perception["gravity"][i].confidence,
         )
         grid, difficulty = terrain[i]
+        # Skiers seen in this frame (draw_skiers looks up each one's box for the frame).
+        active = [t for t in tracks if frame.index in t.frame_indices]
         overlays.append(OverlayFrame(
             frame=frame, geometry=geometry[i], scene_mask=perception["masks"][i],
-            grid=grid, difficulty=difficulty, confidence=report,
+            grid=grid, difficulty=difficulty, active_tracks=active, confidence=report,
         ))
     return overlays
 
@@ -234,37 +239,57 @@ def find_detours(frames: list, geometry: list, terrain: list, predictions: dict,
 
 
 def load_perception_models(config: dict) -> dict:
-    """Load the three pre-trained models once per run."""
+    """Load the pre-trained models once per run.
+
+    The skier detector is loaded only when models.detector is set, so the
+    pipeline still runs (without skiers) before Ultralytics is installed.
+    """
     from .perception.calibration import CameraCalibrator
     from .perception.depth import DepthEstimator
     from .perception.segmentation import SceneSegmenter
 
-    return {
+    models = {
         "segmenter": SceneSegmenter(config),
         "depth": DepthEstimator(config),
         "calibrator": CameraCalibrator(config),
     }
+    if config["models"].get("detector"):
+        from .perception.detection import SkierDetector
+
+        models["detector"] = SkierDetector(config)
+    return models
+
+
+def video_name(video_path) -> str:
+    """A cache and dataset name unique across folders: data/raw/heldout/clip1.mp4 -> "heldout-clip1".
+
+    The file name alone is not enough: dev/clip1 and heldout/clip1 would share
+    a cache folder and overwrite each other's results.
+    """
+    path = Path(video_path)
+    return f"{path.parent.name}-{path.stem}" if path.parent.name else path.stem
 
 
 def run_perception(frames: list, boosts: dict, config: dict, models: dict, cache_id: str) -> dict:
     """Run the pre-trained scene models on one shot.
 
-    models: {"segmenter", "depth", "calibrator"}, each with predict(frame).
-    Passing models in lets tests use fakes instead of real networks.
+    models: {"segmenter", "depth", "calibrator"} and optionally "detector", each with
+    predict(frame). Passing models in lets tests use fakes instead of real networks.
+    Without a detector, perception has no "detections" and the shot gets no skiers.
     cache_id names the shot in the cache, for example "clip1-shot0".
     """
     cache_dir = config.get("cache_dir", "data/cache")
     # Settings shared by every stage: frame size and rate, and which frames were sampled.
     shared = {"video": config["video"], "frames": [f.index for f in frames]}
 
-    def run(stage, name, model_setting):
+    def run(stage, name, model_setting, extra=None):
         """Run one model over every frame, reusing the cached result when settings match.
 
-        Each stage's key holds only its own model setting, so changing one model
-        reruns only that stage.
+        Each stage's key holds only its own model setting (plus any extra settings
+        that change its output), so changing one model reruns only that stage.
         """
         model = models[name]
-        settings = {**shared, "model": config["models"].get(model_setting)}
+        settings = {**shared, "model": config["models"].get(model_setting), **(extra or {})}
         return cached_stage(cache_dir, cache_id, stage, settings, lambda: [model.predict(f) for f in frames])
 
     masks = mark_own_body(run("segmentation", "segmenter", "segmentation"))
@@ -277,7 +302,12 @@ def run_perception(frames: list, boosts: dict, config: dict, models: dict, cache
         gravity = boosts["imu_gravity"]
     else:
         gravity = smooth_gravity([g for _, g in raw_calibration])
-    return {"masks": masks, "depth": depth, "intrinsics": intrinsics, "gravity": gravity}
+    perception = {"masks": masks, "depth": depth, "intrinsics": intrinsics, "gravity": gravity}
+    if "detector" in models:
+        # Raw boxes, before own-body removal (that needs the masks; see follow_skiers).
+        detection_settings = {"detection": config["detection"], "low_score": config["tracking"]["low_score"]}
+        perception["detections"] = run("detection", "detector", "detector", detection_settings)
+    return perception
 
 def build_geometry(frames: list, perception: dict, boosts: dict, config: dict) -> list:
     """Create a GeometryFrame for each frame of one shot.
@@ -301,7 +331,10 @@ def build_geometry(frames: list, perception: dict, boosts: dict, config: dict) -
         raise ValueError("no usable ground plane in this shot")
 
     # One scale factor (meters per model unit) for the whole shot.
-    scale = combine_scale([scale_from_camera_height(planes, config)], config)
+    candidates = [scale_from_camera_height(planes, config)]
+    if config["geometry"].get("use_skier_scale") and perception.get("detections"):
+        candidates.append(scale_from_skiers(perception["detections"], perception["depth"], intrinsics, config))
+    scale = combine_scale(candidates, config)
 
     steps = []
     # Motion between each consecutive pair of frames, so steps has len(frames) - 1 entries.
@@ -316,13 +349,21 @@ def build_geometry(frames: list, perception: dict, boosts: dict, config: dict) -
     ]
 
 
-def follow_skiers(frames: list, geometry: list, config: dict) -> tuple:
-    """Find other skiers and convert their movement into ground coordinates.
+def follow_skiers(frames: list, perception: dict, geometry: list, config: dict) -> tuple:
+    """Find other skiers and convert their movement into ground coordinates. Step 4.5.
 
-    Pseudocode:
-        detections = SkierDetector output per frame
-        tracks = SkierTracker output
-        trajectories = tracks_to_ground_trajectories(tracks, geometry)
-        return tracks, trajectories
+    Returns (tracks in pixels, trajectories in ground meters). Both are empty
+    when perception has no detections (no detector configured).
     """
-    raise NotImplementedError("Step 4.5")
+    from .perception.detection import remove_own_body
+
+    if not perception.get("detections"):
+        return [], []
+    max_overlap = float(config["detection"]["max_own_body_overlap"])
+    # Own-body pixels are known only after the whole shot is segmented, so this filter runs here.
+    detections = [
+        remove_own_body(d, mask, max_overlap) for d, mask in zip(perception["detections"], perception["masks"])
+    ]
+    tracks = SkierTracker(config).track_shot(frames, detections, perception["masks"])
+    trajectories = tracks_to_ground_trajectories(tracks, frames, geometry, config)
+    return tracks, trajectories

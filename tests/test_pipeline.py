@@ -82,3 +82,16 @@ def test_build_geometry_on_flat_snow(config):
     assert len(geometry) == 4
     assert abs(geometry[0].ground.offset - 1.5) < 0.05
     assert abs(geometry[0].scale - 1.0) < 0.05
+
+
+def test_follow_skiers_without_detector_is_empty(config):
+    from ski_paths.pipeline import follow_skiers
+
+    assert follow_skiers([], {"masks": []}, [], config) == ([], [])
+
+
+def test_video_name_keeps_the_folder_so_same_named_clips_do_not_collide():
+    from ski_paths.pipeline import video_name
+
+    assert video_name("data/raw/dev/clip1.mp4") == "dev-clip1"
+    assert video_name("data/raw/heldout/clip1.mp4") == "heldout-clip1"

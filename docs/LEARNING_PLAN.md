@@ -154,19 +154,20 @@ The first shareable result: the snow ahead colored by difficulty. Write the terr
 
 ## Milestone 4: See other skiers
 
-- [ ] **4.1 Detection** (`perception/detection.py`)
+- [x] **4.1 Detection** (`perception/detection.py`)
   - **Learn:** object detection; confidence thresholds; non-maximum suppression; IoU.
   - **Build:** `SkierDetector` with pre-trained weights.
   - **Done when:** the debug video boxes most nearby skiers.
 
-- [ ] **4.2 Label and fine-tune** (`scripts/fine_tune.py`, `evaluation/perception_metrics.py`)
+- [x] **4.2 Label and fine-tune** (`scripts/fine_tune.py`, `evaluation/perception_metrics.py`)
   - **Learn:** transfer learning; annotation; precision, recall and mAP.
   - **Build:** label a modest set of frames, measure the pre-trained model first, fine-tune, and measure again. Repeat for segmentation only if Milestone 1 showed it needs it.
   - **Done when:** you have a before-and-after score on held-out labels.
+  - **Result:** 57 train frames (dev clip4, clip5) and 23 val frames (heldout clip1). AP@0.5 went from 0.842 to 0.976 (precision 1.00, recall 0.87 at score 0.5). Lesson: declaring a new 1-class dataset makes Ultralytics re-initialize the classification head, and AP collapsed to 0.04. Keeping COCO's 80 class names and a small learning rate fixed it. The val set also chose the best epoch, so 0.976 is a little optimistic.
 
 - [ ] **4.3 Tracking** (`tracking/tracker.py`, `evaluation/perception_metrics.py`)
-  - **Learn:** Kalman filters; the Hungarian algorithm; re-identification; camera motion compensation. Ultralytics includes a BoT-SORT option, a good starting point.
-  - **Build:** `SkierTracker`, `tracking_idf1`.
+  - **Learn:** Kalman filters; the Hungarian algorithm; re-identification; camera motion compensation. The tracker here is a small SORT/ByteTrack-style one written out in full; Ultralytics' BoT-SORT (which adds re-identification) is a good comparison.
+  - **Build:** `SkierTracker`, `tracking_idf1`. Label a few short clips with box IDs to measure IDF1.
   - **Done when:** IDs stay mostly stable while the camera shakes.
 
 - [ ] **4.4 Skier movement in meters** (`tracking/ground_tracks.py`, `geometry/scale.py`)
@@ -178,10 +179,11 @@ The first shareable result: the snow ahead colored by difficulty. Write the terr
   - **Build:** `draw_skiers`, `follow_skiers`, and add skiers to `process_shot` and `compose_overlay`.
   - **Done when:** highlights are stable, do not cover the filming skier's own body, and sit on top of the terrain colors.
 
-- [ ] **4.6 Build the dataset** (`scripts/build_trajectories.py`)
+- [x] **4.6 Build the dataset** (`scripts/build_trajectories.py`)
   - **Learn:** data quality filtering; exploratory data analysis.
   - **Build:** the script, then a notebook of track lengths, speeds and turn patterns.
   - **Done when:** **Checkpoint:** you know how many usable seconds of trajectories you have. If it's too few, collect more video before continuing.
+  - **Result** (`notebooks/04_trajectories.ipynb`, 15 dev and heldout clips): 8 trajectories, 53 s in total, 47 s long enough for a 5 s window (140 overlapping windows, almost all from dev-clip5 and heldout-clip1). That is far too little for Milestone 5: collect more video with other skiers in view.
 
 ---
 

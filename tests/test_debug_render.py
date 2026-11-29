@@ -43,3 +43,29 @@ def test_draw_depth_places_depth_beside_frame():
     result = draw_depth(image, DepthMap(depth_m=depth))
     assert result.shape == (10, 40, 3)
     assert tuple(result[0, 20]) == (0, 0, 0), "Missing depth should be black"
+
+
+def test_skier_brackets_are_drawn_only_when_seen():
+    import numpy as np
+
+    from ski_paths.rendering.hud import draw_skiers
+    from ski_paths.schemas import Track
+
+    image = np.zeros((240, 320, 3), np.uint8)
+    track = Track(track_id=1, frame_indices=[5], boxes_xyxy=[np.array([100.0, 50, 140, 150])], scores=[0.9])
+    drawn = draw_skiers(image, [track], 5, opacity=1.0)
+    assert drawn[50:60, 95:145].any(), "A bracket should appear at the top-left corner"
+    assert not draw_skiers(image, [track], 6, opacity=1.0).any(), "Not seen in frame 6: nothing drawn"
+
+
+def test_skiers_stay_visible_when_terrain_confidence_is_low():
+    """Skier boxes do not use ground geometry, so low confidence must not hide them."""
+    from ski_paths.rendering.hud import compose_overlay
+    from ski_paths.schemas import Frame, OverlayFrame, Track
+
+    image = np.zeros((240, 320, 3), np.uint8)
+    track = Track(track_id=1, frame_indices=[5], boxes_xyxy=[np.array([100.0, 50, 140, 150])], scores=[0.9])
+    # confidence=None means "no trustworthy geometry": opacity 0 for every geometry-based layer.
+    overlay = OverlayFrame(frame=Frame(index=5, time_s=0.0, image=image), geometry=None, active_tracks=[track])
+    drawn = compose_overlay(overlay, {"terrain": {"show_legend": False}})
+    assert drawn[50:60, 95:145].any(), "The skier's bracket should still be drawn"

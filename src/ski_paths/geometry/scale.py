@@ -26,19 +26,39 @@ def scale_from_camera_height(planes: list, config: dict) -> float | None:
     return true_height / measured
 
 
-def scale_from_skiers(tracks: list, depth_maps: list, intrinsics, config: dict) -> float | None:
-    """Use the apparent height of other skiers as a measuring stick.
+def scale_from_skiers(detections_per_frame: list, depth_maps: list, intrinsics, config: dict,
+                      min_samples: int = 10) -> float | None:
+    """Use the apparent height of other skiers as a measuring stick. Step 4.4.
 
-    Pseudocode:
-        for each confident, fully visible skier box:
-            expected distance = fx * typical_skier_height_m / box height
-            measured distance = model depth at that skier
-            store expected / measured
-        return the median, or None if there are too few samples
+    A person of real height H at distance Z appears fy * H / Z pixels tall
+    (pinhole camera), so Z = fy * H / box height. Comparing that with the depth
+    model's distance at the skier gives meters per model unit.
 
-    This needs tracked skiers, so add it in Milestone 4.
+    Only confident boxes well inside the image are used: a box cut off by the
+    edge is too short. Returns the median over all samples, or None with fewer
+    than min_samples.
     """
-    raise NotImplementedError("Step 4.4")
+    typical_height = float(config["geometry"]["typical_skier_height_m"])
+    min_score = float(config["tracking"]["high_score"])
+    ratios = []
+    for detections, depth in zip(detections_per_frame, depth_maps):
+        image_height, image_width = depth.depth_m.shape
+        for detection in detections:
+            left, top, right, bottom = detection.box_xyxy
+            box_height = bottom - top
+            inside = left > 2 and top > 2 and right < image_width - 2 and bottom < image_height - 2
+            if detection.score < min_score or not inside or box_height < 40:
+                continue
+            expected = intrinsics.fy * typical_height / box_height
+            # Median depth over the middle of the box: the edges often include snow behind the skier.
+            cx, cy, half_w, half_h = (left + right) / 2, (top + bottom) / 2, (right - left) / 4, box_height / 4
+            patch = depth.depth_m[int(cy - half_h):int(cy + half_h), int(cx - half_w):int(cx + half_w)]
+            patch = patch[np.isfinite(patch) & (patch > 0)]
+            if patch.size:
+                ratios.append(expected / float(np.median(patch)))
+    if len(ratios) < min_samples:
+        return None
+    return float(np.median(ratios))
 
 
 def combine_scale(candidates: list, config: dict) -> float:

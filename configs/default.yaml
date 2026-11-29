@@ -12,7 +12,7 @@ models:
   segmentation: "facebook/mask2former-swin-small-coco-panoptic"  # COCO panoptic has a snow class
   depth: "depth-anything/Depth-Anything-V2-Metric-Outdoor-Small-hf"
   calibration: "simple_radial"  # GeoCalib lens model: "simple_radial" estimates wide-lens distortion, "pinhole" assumes none
-  detector: "TODO: choose in step 4.1"
+  detector: "models/detector_finetuned.pt"       # Pre-trained COCO YOLO (downloads on first use); after step 4.2, your fine-tuned .pt file. Empty = no skiers
   predictor_checkpoint: "models/predictor.pt"
 
 geometry:
@@ -25,9 +25,27 @@ geometry:
   grid_spacing_m: 5.0         # Debug grid square size
   typical_camera_height_m: 1.5  # Helmet or chest mount above the snow
   typical_skier_height_m: 1.6   # Allows for an athletic crouch
+  use_skier_scale: false        # Step 4.4: also measure scale from other skiers' box heights
 
+# Finding other skiers in each frame. Milestone 4.
+detection:
+  min_box_height_px: 16         # Smaller boxes are too far away to place on the snow
+  image_size: 1280              # YOLO input size; frames are 1280 wide, so distant skiers keep their pixels
+  nms_iou: 0.5                  # Overlapping boxes above this IoU are merged by non-max suppression
+  max_own_body_overlap: 0.3     # Boxes more than this share own-body pixels are the filming skier
+
+# Following each skier through a shot, then onto the snow. Milestone 4.
 tracking:
-  min_track_seconds: 1.0
+  high_score: 0.5               # Detections this confident can start a track
+  low_score: 0.2                # Weaker ones (down to this) can only continue a track
+  match_iou: 0.3                # Minimum overlap between a predicted box and a detection to match them
+  confirm_hits: 3               # Matches needed before a track counts (filters one-frame false alarms)
+  max_missed_seconds: 1.0       # A track unseen this long is retired
+  compensate_camera_motion: true
+  min_track_seconds: 1.0        # Shorter tracks and trajectory pieces are dropped
+  max_range_m: 40.0             # Foot points further away are too uncertain to place on the snow
+  max_gap_seconds: 0.5          # Longer gaps split a trajectory in two instead of being filled in
+  smoothing_seconds: 0.6        # Moving-average window for ground trajectories
 
 prediction:
   sample_hz: 5
