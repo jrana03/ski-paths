@@ -57,3 +57,20 @@ def overlay_opacity(report: ConfidenceReport, config: dict) -> float:
     if report.overall >= fade_start:
         return 1.0
     return (report.overall - hide_below) / (fade_start - hide_below)
+
+
+# Weight of the heading component when the skier's direction is only the downhill guess (step 6.1).
+GUESSED_HEADING = 0.5
+
+
+def arrow_opacity(report: ConfidenceReport, config: dict) -> float:
+    """Opacity for go-around arrows and warnings. Step 7.1.
+
+    Arrows depend on everything the terrain colors do, plus the filming
+    skier's own heading and speed. When the pipeline had to guess the heading
+    (standing still, or camera motion lost), it records a "heading" component
+    below 1, and arrows fade further than the terrain colors. Confidently
+    wrong arrows are the worst failure this project can have.
+    """
+    heading = float(report.components.get("heading", 1.0))
+    return overlay_opacity(ConfidenceReport(overall=min(report.overall, heading)), config)

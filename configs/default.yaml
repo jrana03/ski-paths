@@ -70,7 +70,7 @@ prediction:
     batch_size: 32
     learning_rate: 0.001
     weight_decay: 0.0001
-    max_epochs: 300
+    max_epochs: 1000
     patience: 30              # Early stopping: epochs without a better validation ADE
     overfit_steps: 300        # Steps for the tiny-batch memorization check
 
@@ -98,13 +98,15 @@ terrain:
 avoidance:
   update_hz: 5                  # How often hazards and arrows are recalculated
   motion_window_s: 0.6          # Recent camera motion used to estimate heading and speed
-  min_speed_ms: 1.0             # Slower than this: assume heading downhill
+  min_speed_ms: 1.0             # Measured slower than this (or motion lost): speed counts as unknown...
+  assumed_speed_ms: 6.0         # ...and this typical skiing speed is used, along the way the camera faces
   lookahead_seconds: 3.0        # How far ahead the travel corridor reaches, in time
   min_lookahead_m: 10.0         # ...and at least this far, for slow skiing
   corridor_half_width_m: 1.0    # Roughly a skier's width plus a little
   static_clearance_m: 1.5       # Extra room kept from trees, rocks and fences
   skier_clearance_m: 3.0        # Extra room kept from other skiers
   uncertainty_sigmas: 2.0       # Widen skier margins by this many standard deviations
+  max_uncertainty_m: 2.0        # ...but by at most this much: a vaguer prediction would block the whole slope
   warn_within_seconds: 3.0      # Ignore hazards further away than this
   detour_width_m: 4.0           # How much free space a side needs to be a safe way around
   detour_margin_m: 1.0          # Arrow passes this far outside the hazard's radius
@@ -119,10 +121,12 @@ confidence:
 
 rendering:
   show_debug: false
+  show_arrows: true            # Go-around arrows and the "slow down" banner; false hides that whole layer
 
 # Everything below is off by default. The pipeline must work with no boosts.
 boosts:
-  use_imu_telemetry: false
+  use_imu_telemetry: false     # Step 7.2: gravity from a GoPro accelerometer (GPMF), when the file has one
+  imu_axis_map: null           # [[channel, sign] x 3] for camera x, y, z; null = a guess to verify on a real clip
   use_gps_speed: false
   use_elevation_map: false
   use_vggt_camera_motion: false

@@ -14,7 +14,7 @@ from .ingest.shots import split_into_shots
 from .ingest.video import iter_frames
 from .perception.calibration import combine_intrinsics, smooth_gravity
 from .perception.segmentation import mark_own_body
-from .confidence import overlay_opacity, score_frame
+from .confidence import GUESSED_HEADING, overlay_opacity, score_frame
 from .geometry.camera_motion import estimate_step_motion, integrate_poses, track_static_points
 from .geometry.ground import depth_to_points, fit_ground_plane, smooth_ground
 from .geometry.scale import combine_scale, scale_from_camera_height, scale_from_skiers
@@ -32,7 +32,7 @@ import numpy as np
 log = logging.getLogger(__name__)
 
 
-def run_pipeline(video_path: str, output_path: str, config: dict) -> list:
+def run_pipeline(video_path: str, output_path: str, config: dict, records: list | None = None) -> list:
     """Process a complete video.
 
     Output: the snow colored by beginner difficulty, other skiers highlighted
@@ -57,18 +57,25 @@ def run_pipeline(video_path: str, output_path: str, config: dict) -> list:
     rendering.show_debug to true for the Milestone 2 debug video instead
     (mask, horizon, ground grid, depth panel). Short shots pass through
     unchanged. Returns a list of human-readable notes about shots that failed.
+
+    records: pass a list to receive one small dict per output frame, in
+    output order (what was shown, not the images), for scripts/evaluate.py
+    and scripts/make_demo.py. Frames left without an overlay get
+    {"shot", "frame", "time_s", "plain": True}.
     """
     shots = split_into_shots(video_path, config)
-    boosts: dict = {}
+    boosts = load_boosts(video_path, config)
     models = load_perception_models(config)
     video_id = video_name(video_path)
     notes = []
 
     show_debug = bool(config.get("rendering", {}).get("show_debug", False))
 
-    def plain(frames):
+    def plain(frames, shot_id):
         """Yield frames without an overlay (with a blank depth panel in debug mode, to keep sizes equal)."""
         for frame in frames:
+            if records is not None:
+                records.append({"shot": shot_id, "frame": frame.index, "time_s": frame.time_s, "plain": True})
             yield draw_depth(frame.image, _blank_depth(frame.image)) if show_debug else frame.image
 
     def all_frames():
@@ -79,7 +86,7 @@ def run_pipeline(video_path: str, output_path: str, config: dict) -> list:
                 continue
             if not shot.usable:
                 notes.append(f"shot {shot.shot_id}: too short, no overlay")
-                yield from plain(frames)
+                yield from plain(frames, shot.shot_id)
                 continue
             try:
                 perception = run_perception(frames, boosts, config, models, f"{video_id}-shot{shot.shot_id}")
@@ -89,15 +96,78 @@ def run_pipeline(video_path: str, output_path: str, config: dict) -> list:
                 else:
                     overlays = process_shot(frames, perception, boosts, config)
                     rendered = [compose_overlay(overlay, config) for overlay in overlays]
+                    shot_records = [frame_record(overlay, shot.shot_id, config) for overlay in overlays]
+                    if records is not None:
+                        records.extend(shot_records)  # Only after the whole shot succeeded
             except Exception as error:  # A bad shot must not end the run.
                 log.warning("Shot %d failed: %s", shot.shot_id, error)
                 notes.append(f"shot {shot.shot_id}: no overlay ({error})")
-                rendered = plain(frames)
+                rendered = plain(frames, shot.shot_id)
             yield from rendered
 
     # all_frames is a generator, so frames are rendered and written one shot at a time.
     write_debug_video(all_frames(), output_path, float(config["video"]["processing_fps"]))
     return notes
+
+
+def load_boosts(video_path: str, config: dict) -> dict:
+    """Load the optional boosts that are switched on and available for this video. Step 7.2.
+
+    Every boost is off by default, and a missing or unreadable boost is the
+    same as an absent one: the pipeline must work with none of them.
+    """
+    boosts: dict = {}
+    settings = config.get("boosts") or {}
+    if settings.get("use_imu_telemetry"):
+        from .ingest.telemetry import read_telemetry
+
+        telemetry = read_telemetry(video_path)
+        if telemetry is not None:
+            boosts["telemetry"] = telemetry
+    return boosts
+
+
+def frame_record(overlay, shot_id: int, config: dict) -> dict:
+    """A small summary of one rendered frame: what was drawn and how confidently."""
+    from .confidence import arrow_opacity
+
+    report = overlay.confidence
+    detour = overlay.detour
+    levels = overlay.difficulty.levels if overlay.difficulty is not None else np.zeros(0, int)
+    return {
+        "shot": shot_id,
+        "frame": overlay.frame.index,
+        "time_s": overlay.frame.time_s,
+        "confidence": report.overall if report else 0.0,
+        "opacity": overlay_opacity(report, config) if report else 0.0,
+        "arrow_opacity": arrow_opacity(report, config) if report else 0.0,
+        "colored_cells": int((levels > 0).sum()),
+        "level_counts": {int(level): int((levels == level).sum()) for level in range(1, 5)},
+        "skiers": len(overlay.active_tracks),
+        "predictions": len(overlay.predictions),
+        "hazards": [{"kind": h.kind, "time_to_reach_s": h.time_to_reach_s, "track_id": h.track_id,
+                     "xy_m": h.xy_m.tolist(), "radius_m": h.radius_m} for h in overlay.hazards],
+        "detour_side": detour.side if detour else None,
+        "detour_xy_m": detour.xy_m.tolist() if detour else None,
+        "detour_times_s": detour.times_s.tolist() if detour is not None and detour.times_s is not None else None,
+        "blocked": bool(overlay.hazards) and detour is None,
+        "own_speed_ms": overlay.corridor.speed_ms if overlay.corridor is not None else None,
+        "heading_measured": bool(report and report.components.get("heading", 1.0) >= 1.0),
+        "arrow_static_clearance_m": _arrow_clearance(overlay.grid, detour),
+    }
+
+
+def _arrow_clearance(grid, detour):
+    """Smallest distance from the arrow to a mapped obstacle (None if no arrow or no mapped cells)."""
+    from .terrain.grid import cells_at
+
+    if detour is None or grid is None:
+        return None
+    rows, cols, inside = cells_at(grid, detour.xy_m)
+    if not inside.any():
+        return None
+    value = float(grid.clearance_m[rows[inside], cols[inside]].min())
+    return value if np.isfinite(value) else None
 
 
 def _blank_depth(image):
@@ -148,13 +218,17 @@ def process_shot(frames: list, perception: dict, boosts: dict, config: dict) -> 
     Built up one milestone at a time: each new layer is optional, so the
     output keeps working while later layers are still empty. Milestone 3
     filled in the terrain; Milestone 4 adds the tracked skiers;
-    Milestone 5 adds their predicted routes.
+    Milestone 5 their predicted routes; Milestone 6 the go-around arrows.
     """
     geometry = build_geometry(frames, perception, boosts, config)
     terrain = map_terrain(frames, perception, geometry, config)
-    tracks, trajectories = follow_skiers(frames, perception, geometry, config)
+    # Error boundaries (step 7.1): geometry and terrain are required, but each later
+    # layer is optional. If one fails, the shot keeps every layer that worked.
+    tracks, trajectories = _optional("skiers", ([], []), follow_skiers, frames, perception, geometry, config)
     # Milestone 5: where each skier is likely to go next (empty when no skiers were tracked).
-    predictions = predict_skiers(trajectories, frames, config) if trajectories else {}
+    predictions = _optional("predictions", {}, predict_skiers, trajectories, frames, config) if trajectories else {}
+    # Milestone 6: what is in the way, and which side to pass it on.
+    detours = _optional("go-around arrows", {}, find_detours, frames, geometry, terrain, predictions, config)
 
     overlays = []
     for i, frame in enumerate(frames):
@@ -163,14 +237,27 @@ def process_shot(frames: list, perception: dict, boosts: dict, config: dict) -> 
             perception["gravity"][i].confidence,
         )
         grid, difficulty = terrain[i]
+        hazards, detour, corridor, measured = detours.get(frame.index, ([], None, None, True))
+        # The skier's own heading only affects the arrows (confidence.arrow_opacity), so it is
+        # recorded as a component but left out of the overall score that fades the terrain.
+        report.components["heading"] = 1.0 if measured else GUESSED_HEADING
         # Skiers seen in this frame (draw_skiers looks up each one's box for the frame).
         active = [t for t in tracks if frame.index in t.frame_indices]
         overlays.append(OverlayFrame(
             frame=frame, geometry=geometry[i], scene_mask=perception["masks"][i],
             grid=grid, difficulty=difficulty, active_tracks=active, confidence=report,
-            predictions=predictions.get(frame.index, []),
+            predictions=predictions.get(frame.index, []), hazards=hazards, detour=detour, corridor=corridor,
         ))
     return overlays
+
+
+def _optional(name: str, fallback, stage, *args):
+    """Run one optional stage; on any error, log it and return fallback so the shot still renders."""
+    try:
+        return stage(*args)
+    except Exception as error:  # Graceful degradation: lose one layer, not the whole shot
+        log.warning("%s failed, layer skipped: %s", name, error)
+        return fallback
 
 
 def map_terrain(frames: list, perception: dict, geometry: list, config: dict) -> list:
@@ -259,25 +346,51 @@ def predict_skiers(trajectories: list, frames: list, config: dict) -> dict:
 
 
 def find_detours(frames: list, geometry: list, terrain: list, predictions: dict, config: dict) -> dict:
-    """Return {frame index: (hazards, DetourArrow or None)}. Milestone 6.
+    """Return {frame index: (hazards, DetourArrow or None, TravelCorridor, heading measured?)}. Milestone 6.
 
-    Pseudocode:
-        previous = None
-        for each update time at avoidance.update_hz:
-            position, velocity = estimate_own_motion(geometry, i, config)
-            corridor = build_corridor(position, velocity, time, config)
-            hazards = static_hazards(grid, corridor, config)
-                      + skier_hazards(predictions, corridor, config)
-            urgent = most_urgent(hazards, config)
-            if urgent is None: detour = None
-            else:
-                side = choose_side(urgent, corridor, grid, difficulty, predictions, config)
-                detour = detour_arrow(urgent, side, corridor, config) if side else None
-            detour = stabilize_detour(previous, detour, hazard changed?, config)
-            previous = detour
-        frames between updates reuse the latest result
+    Recalculated at avoidance.update_hz; frames between updates reuse the
+    latest result, like a real-time system would.
+
+    hazards holds only the ones worth warning about (within
+    warn_within_seconds), most urgent first. Hazards with no arrow mean both
+    sides were blocked, and the overlay shows a slow-down warning instead.
     """
-    raise NotImplementedError("Step 6.4")
+    from .avoidance.corridor import build_corridor, estimate_own_motion
+    from .avoidance import detour as _detour
+    from .avoidance.detour import DetourStabilizer
+    from .avoidance.hazards import most_urgent, skier_hazards, static_hazards
+
+    settings = config["avoidance"]
+    horizon = float(settings["warn_within_seconds"])
+    interval = 1.0 / float(settings.get("update_hz", 5))
+    times = np.array([f.time_s for f in frames])
+    stabilizer = DetourStabilizer(config)
+
+    results, latest, next_update = {}, ([], None, None, True), -np.inf
+    for i, frame in enumerate(frames):
+        if frame.time_s >= next_update:
+            grid, difficulty = terrain[i]
+            others = predictions.get(frame.index, [])
+            position, velocity, measured = estimate_own_motion(geometry, times, i, config)
+            corridor = build_corridor(position, velocity, frame.time_s, config)
+            hazards = static_hazards(grid, corridor, config) + skier_hazards(others, corridor, config)
+            urgent = most_urgent(hazards, config)
+            scores = _detour.side_scores(urgent, corridor, grid, difficulty, others, config) if urgent else {}
+            detour = stabilizer.update(urgent, scores, corridor, frame.time_s)
+            warn = sorted((h for h in hazards if h.time_to_reach_s <= horizon), key=lambda h: h.time_to_reach_s)
+            if detour is not None:
+                warn = [detour.hazard] + [h for h in warn if h is not urgent]
+            latest = (warn, detour, corridor, measured)
+            next_update = frame.time_s + interval - 1e-6
+        warn, detour, corridor, measured = latest
+        # Check the arrow actually drawn against this frame's own map. Between updates the
+        # arrow is reused, and it is smoothed toward each new shape, while the obstacle map
+        # shifts a little every frame. Never draw an arrow across a mapped obstacle:
+        # show the slow-down warning instead (the hazards stay in warn).
+        if detour is not None and not _detour.arrow_is_clear(detour, terrain[i][0]):
+            detour = None
+        results[frame.index] = (warn, detour, corridor, measured)
+    return results
 
 
 def load_perception_models(config: dict) -> dict:
@@ -340,10 +453,14 @@ def run_perception(frames: list, boosts: dict, config: dict, models: dict, cache
 
     # Each raw calibration is an (intrinsics, gravity) pair; one lens estimate is shared by the whole shot.
     intrinsics = combine_intrinsics([k for k, _ in raw_calibration])
-    if boosts.get("imu_gravity") is not None:
-        gravity = boosts["imu_gravity"]
-    else:
-        gravity = smooth_gravity([g for _, g in raw_calibration])
+    # Optional boost (step 7.2): gravity from the camera's accelerometer, when the file has one.
+    imu_gravity = None
+    if boosts.get("telemetry") is not None:
+        from .ingest.telemetry import gravity_for_frames
+
+        imu_gravity = gravity_for_frames(boosts["telemetry"], [f.time_s for f in frames],
+                                         (config.get("boosts") or {}).get("imu_axis_map"))
+    gravity = imu_gravity if imu_gravity is not None else smooth_gravity([g for _, g in raw_calibration])
     perception = {"masks": masks, "depth": depth, "intrinsics": intrinsics, "gravity": gravity}
     if "detector" in models:
         # Raw boxes, before own-body removal (that needs the masks; see follow_skiers).

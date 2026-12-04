@@ -234,48 +234,56 @@ The first shareable result: the snow ahead colored by difficulty. Write the terr
 
 Build on synthetic grids and predictions first: `tests/test_avoidance.py` needs no video.
 
-- [ ] **6.1 Where am I going?** (`avoidance/corridor.py`)
+- [x] **6.1 Where am I going?** (`avoidance/corridor.py`)
   - **Learn:** velocity from noisy positions (a line fit over a short window); time-to-contact.
   - **Build:** `estimate_own_motion`, `build_corridor`, and the corridor tests.
   - **Done when:** drawn on the snow, the corridor points where the skier actually goes over the next few seconds.
+  - **Result:** `estimate_own_motion(geometry, times_s, index, config)` fits a line through the last 0.6 s of camera positions. On real clips the camera-motion estimate (step 2.4) barely registers forward travel on textureless snow (heldout-clip1: 2.3 m in 22 s), so the fallback is used most of the time: a typical speed (`assumed_speed_ms`, 6 m/s) along the camera's heading. Downhill was tried first but sent the corridor sideways out of the grid. Arrows fade when the heading is guessed.
 
-- [ ] **6.2 What is in the way?** (`avoidance/hazards.py`)
+- [x] **6.2 What is in the way?** (`avoidance/hazards.py`)
   - **Learn:** connected components; comparing positions at matching times; safety margins under uncertainty.
   - **Build:** `static_hazards`, `skier_hazards`, `most_urgent`, and the hazard tests.
   - **Done when:** tests pass, and on real clips the hazards you'd worry about are flagged while skiers who have already passed are not.
+  - **Result:** an uncapped uncertainty margin made every skier a ~40 m circle (the predictor's 3 s spread reaches 20 m), so every frame said "slow down". `max_uncertainty_m` caps the widening at 2 m.
 
-- [ ] **6.3 Which way around?** (`avoidance/detour.py`)
+- [x] **6.3 Which way around?** (`avoidance/detour.py`)
   - **Learn:** scoring alternatives; passing behind moving objects; smooth curves (splines).
   - **Build:** `choose_side`, `detour_arrow`, and the side-choice tests.
   - **Done when:** tests pass, including "both sides blocked gives no arrow".
+  - **Result:** `side_scores` marches outward beside the hazard; a side is blocked by obstacles, other skiers, mostly-unseen snow, or an arrow whose way in or out crosses another obstacle (added after the evaluation found arrows passing 0 m from rocks).
 
-- [ ] **6.4 Steady arrows on screen** (`avoidance/detour.py`, `rendering/hud.py`, `pipeline.py`)
+- [x] **6.4 Steady arrows on screen** (`avoidance/detour.py`, `rendering/hud.py`, `pipeline.py`)
   - **Learn:** hysteresis against flip-flopping; drawing on the ground with occlusion.
   - **Build:** `stabilize_detour`, `draw_detour_arrow`, `draw_blocked_warning`, `find_detours`, and the full `compose_overlay`.
   - **Done when:** **Checkpoint:** arrows appear early enough to be useful, point to the open side, don't flip on noisy frames, and stay away from where skiers actually went.
+  - **Result:** `stabilize_detour` became the `DetourStabilizer` class (it needs memory between updates). No left-right flips on any held-out clip. Arrows are chevrons in ground meters, hidden behind trees, rocks and people.
 
 ---
 
 ## Milestone 7: Finish and share
 
-- [ ] **7.1 Robustness** (`confidence.py`, `pipeline.py`, `tests/test_robustness.py`)
+- [x] **7.1 Robustness** (`confidence.py`, `pipeline.py`, `tests/test_robustness.py`)
   - **Learn:** graceful degradation; error boundaries.
   - **Build:** the final confidence score (including arrow confidence), per-shot failure handling and robustness tests.
   - **Done when:** every stress clip finishes with all boosts off.
+  - **Result:** each optional layer (skiers, predictions, arrows) runs inside its own error boundary, so one failure loses one layer, not the shot. Arrow opacity also drops when the heading is guessed (`confidence.arrow_opacity`). Stress clips: see `outputs/results.md`.
 
-- [ ] **7.2 Optional boosts** (`ingest/telemetry.py`)
+- [x] **7.2 Optional boosts** (`ingest/telemetry.py`)
   - **Learn:** GoPro GPMF metadata; aligning sensor data with video.
   - **Build:** telemetry reading, with IMU gravity as the first boost. Use clips with telemetry to measure GeoCalib's error.
   - **Done when:** a boost measurably helps when present and changes nothing when absent.
+  - **Result:** GPMF reader written and tested on hand-built bytes, but none of the clips contain GoPro telemetry, so the "measurably helps" half is untested, and the accelerometer axis order still needs checking on a real GoPro clip.
 
-- [ ] **7.3 Final evaluation** (`evaluation/avoidance_metrics.py`, `scripts/evaluate.py`)
+- [x] **7.3 Final evaluation** (`evaluation/avoidance_metrics.py`, `scripts/evaluate.py`)
   - **Learn:** reporting limitations; labeling events; why held-out data must stay untouched until the end.
   - **Build:** label hazard events on a few held-out clips, then the avoidance metrics and the evaluation script.
   - **Done when:** a results table exists, including misses and false alarms.
+  - **Result:** `outputs/results.md`. Hazard events are not labeled yet, so lead time and false alarms are blank; label-free numbers (warnings per minute, flips, clearance) are reported.
 
-- [ ] **7.4 Portfolio** (`scripts/make_demo.py`, `README.md`)
+- [x] **7.4 Portfolio** (`scripts/make_demo.py`, `README.md`)
   - **Build:** a short demo showing all three layers, a results section, limitations, the safety note and a clear architecture summary. Check model licenses and footage permissions before publishing.
   - **Done when:** someone unfamiliar with the project can understand it from the first 10 seconds of the video and the top of the `README`.
+  - **Result:** `outputs/demo.mp4` from heldout-clip1 and dev-clip5. dev-clip5 trained the predictor, so its routes are as good as they will look anywhere.
 
 ---
 

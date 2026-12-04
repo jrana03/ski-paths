@@ -7,11 +7,29 @@ import cv2
 from ..schemas import Frame, VideoInfo
 
 
+def open_capture(path: str):
+    """Open a video with the first OpenCV backend that can actually decode it.
+
+    OpenCV's default (FFmpeg) backend ships an AV1 decoder that rejects some
+    newer AV1 files: they open, report a size and frame rate, then every read
+    fails. On Windows, Media Foundation (MSMF) uses the system's AV1 decoder
+    and reads them fine, so it is tried next. Returns an opened, rewound capture.
+    """
+    backends = [cv2.CAP_ANY] + ([cv2.CAP_MSMF] if hasattr(cv2, "CAP_MSMF") else [])
+    for backend in backends:
+        capture = cv2.VideoCapture(str(path), backend)
+        if capture.isOpened() and capture.read()[0]:
+            capture.release()
+            return cv2.VideoCapture(str(path), backend)  # Reopened, so reading starts at frame 0
+        capture.release()
+    raise ValueError(f"No OpenCV backend can decode frames from: {path}")
+
+
 def probe_video(path: str) -> VideoInfo:
     """Read basic video properties without loading frames."""
-    capture = cv2.VideoCapture(str(path))
-    if not capture.isOpened():
+    if not cv2.VideoCapture(str(path)).isOpened():
         raise FileNotFoundError(f"Could not open video: {path}")
+    capture = open_capture(path)
     try:
         # These come from the container header, so they are cheap but can be wrong.
         width = int(capture.get(cv2.CAP_PROP_FRAME_WIDTH))
@@ -55,7 +73,7 @@ def iter_frames(path: str, config: dict, start_frame: int = 0, end_frame: int | 
     width = int(config["video"]["processing_width"])
     keep_interval_s = 1.0 / target_fps
 
-    capture = cv2.VideoCapture(str(path))
+    capture = open_capture(path)
     try:
         if start_frame > 0:
             # Seeking can be imprecise with some codecs. Good enough for now.

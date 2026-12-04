@@ -240,6 +240,7 @@ class DetourArrow:
     side: str  # "left" or "right", as seen by the filming skier
     xy_m: "np.ndarray"  # N x 2 ground-frame points from the skier, around the hazard and back
     hazard: Hazard
+    times_s: Optional["np.ndarray"] = None  # N, absolute shot time the skier would reach each point
 
 
 # ----- Output -------------------------------------------------------------------
@@ -267,4 +268,5 @@ class OverlayFrame:
     predictions: list[MotionPrediction] = field(default_factory=list)
     hazards: list[Hazard] = field(default_factory=list)
     detour: Optional[DetourArrow] = None  # Only when something is in the way
+    corridor: Optional[TravelCorridor] = None  # Where the filming skier is heading (Milestone 6)
     confidence: Optional[ConfidenceReport] = None
